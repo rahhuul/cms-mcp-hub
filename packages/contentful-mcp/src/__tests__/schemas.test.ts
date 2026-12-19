@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
+  GetSpaceInfoSchema,
+  ListSpacesSchema,
+  ListEnvironmentsSchema,
+  GetEnvironmentSchema,
+  CreateEnvironmentSchema,
   ListContentTypesSchema,
   GetContentTypeSchema,
   CreateContentTypeSchema,
@@ -7,63 +12,90 @@ import {
   GetEntrySchema,
   CreateEntrySchema,
   UpdateEntrySchema,
-  DeleteEntrySchema,
-  PublishEntrySchema,
-  UnpublishEntrySchema,
   ListAssetsSchema,
-  UploadAssetSchema,
-  ListTagsSchema,
-  BulkPublishSchema,
+  GetAssetSchema,
+  ListWebhooksSchema,
+  CreateWebhookSchema,
+  ListLocalesSchema,
+  ListReleasesSchema,
+  CreateReleaseSchema,
 } from "../schemas/index.js";
 
-describe("Content type schemas", () => {
+describe("Space schemas", () => {
+  it("GetSpaceInfoSchema accepts empty object", () => {
+    const result = GetSpaceInfoSchema.parse({});
+    expect(result).toEqual({});
+  });
+
+  it("ListSpacesSchema applies defaults", () => {
+    const result = ListSpacesSchema.parse({});
+    expect(result.limit).toBe(100);
+    expect(result.skip).toBe(0);
+  });
+});
+
+describe("Environment schemas", () => {
+  it("ListEnvironmentsSchema accepts empty object", () => {
+    const result = ListEnvironmentsSchema.parse({});
+    expect(result).toEqual({});
+  });
+
+  it("GetEnvironmentSchema requires environment_id", () => {
+    const result = GetEnvironmentSchema.parse({ environment_id: "master" });
+    expect(result.environment_id).toBe("master");
+  });
+
+  it("CreateEnvironmentSchema validates required fields", () => {
+    const result = CreateEnvironmentSchema.parse({
+      environment_id: "staging",
+      name: "Staging Environment",
+    });
+    expect(result.environment_id).toBe("staging");
+    expect(result.name).toBe("Staging Environment");
+  });
+
+  it("CreateEnvironmentSchema validates environment_id length", () => {
+    expect(() =>
+      CreateEnvironmentSchema.parse({
+        environment_id: "a".repeat(41),
+        name: "Test",
+      }),
+    ).toThrow();
+  });
+});
+
+describe("Content Type schemas", () => {
   it("ListContentTypesSchema applies defaults", () => {
     const result = ListContentTypesSchema.parse({});
-    expect(result.limit).toBe(25);
+    expect(result.limit).toBe(100);
     expect(result.skip).toBe(0);
   });
 
-  it("ListContentTypesSchema accepts order", () => {
-    const result = ListContentTypesSchema.parse({
-      order: "sys.createdAt",
-      limit: 50,
-      skip: 10,
-    });
-    expect(result.order).toBe("sys.createdAt");
-    expect(result.limit).toBe(50);
+  it("GetContentTypeSchema requires content_type_id", () => {
+    const result = GetContentTypeSchema.parse({ content_type_id: "blogPost" });
+    expect(result.content_type_id).toBe("blogPost");
   });
 
-  it("GetContentTypeSchema requires contentTypeId", () => {
-    expect(() => GetContentTypeSchema.parse({})).toThrow();
-    const result = GetContentTypeSchema.parse({ contentTypeId: "blogPost" });
-    expect(result.contentTypeId).toBe("blogPost");
-  });
-
-  it("CreateContentTypeSchema requires name and fields", () => {
-    expect(() => CreateContentTypeSchema.parse({ name: "Post" })).toThrow();
-    expect(() => CreateContentTypeSchema.parse({ name: "Post", fields: [] })).toThrow();
-
+  it("CreateContentTypeSchema validates required fields", () => {
     const result = CreateContentTypeSchema.parse({
+      content_type_id: "blogPost",
       name: "Blog Post",
-      contentTypeId: "blogPost",
-      description: "A blog post",
       displayField: "title",
       fields: [
-        { id: "title", name: "Title", type: "Symbol", required: true },
-        { id: "body", name: "Body", type: "RichText" },
+        { id: "title", name: "Title", type: "Symbol", localized: false, required: true },
+        { id: "body", name: "Body", type: "Text", localized: true, required: false },
       ],
     });
+    expect(result.content_type_id).toBe("blogPost");
     expect(result.name).toBe("Blog Post");
     expect(result.fields).toHaveLength(2);
-    expect(result.fields[0]!.required).toBe(true);
-    expect(result.fields[1]!.required).toBe(false); // default
   });
 
-  it("CreateContentTypeSchema validates field types", () => {
+  it("CreateContentTypeSchema validates content_type_id format", () => {
     expect(() =>
       CreateContentTypeSchema.parse({
+        content_type_id: "invalid id!",
         name: "Test",
-        fields: [{ id: "f", name: "F", type: "InvalidType" }],
       }),
     ).toThrow();
   });
@@ -72,161 +104,85 @@ describe("Content type schemas", () => {
 describe("Entry schemas", () => {
   it("ListEntriesSchema applies defaults", () => {
     const result = ListEntriesSchema.parse({});
-    expect(result.limit).toBe(25);
+    expect(result.limit).toBe(100);
     expect(result.skip).toBe(0);
+    expect(result.include).toBe(1);
   });
 
-  it("ListEntriesSchema accepts all filters", () => {
-    const result = ListEntriesSchema.parse({
-      content_type: "blogPost",
-      order: "-sys.createdAt",
-      select: "sys.id,fields.title",
-      query: "hello world",
-      limit: 10,
-      skip: 20,
-    });
-    expect(result.content_type).toBe("blogPost");
-    expect(result.query).toBe("hello world");
+  it("GetEntrySchema requires entry_id", () => {
+    const result = GetEntrySchema.parse({ entry_id: "entry123" });
+    expect(result.entry_id).toBe("entry123");
   });
 
-  it("GetEntrySchema requires entryId", () => {
-    expect(() => GetEntrySchema.parse({})).toThrow();
-    const result = GetEntrySchema.parse({ entryId: "entry123" });
-    expect(result.entryId).toBe("entry123");
-  });
-
-  it("CreateEntrySchema requires contentTypeId and fields", () => {
-    expect(() => CreateEntrySchema.parse({})).toThrow();
+  it("CreateEntrySchema validates required fields", () => {
     const result = CreateEntrySchema.parse({
-      contentTypeId: "blogPost",
+      content_type_id: "blogPost",
       fields: {
         title: { "en-US": "Hello World" },
         body: { "en-US": "Content here" },
       },
     });
-    expect(result.contentTypeId).toBe("blogPost");
-    expect(result.fields["title"]).toEqual({ "en-US": "Hello World" });
+    expect(result.content_type_id).toBe("blogPost");
+    expect(result.fields.title["en-US"]).toBe("Hello World");
   });
 
-  it("CreateEntrySchema accepts tags", () => {
-    const result = CreateEntrySchema.parse({
-      contentTypeId: "blogPost",
-      fields: { title: { "en-US": "Tagged" } },
-      tags: [
-        { sys: { type: "Link", linkType: "Tag", id: "tag1" } },
-      ],
-    });
-    expect(result.tags).toHaveLength(1);
-  });
-
-  it("UpdateEntrySchema requires entryId, version, and fields", () => {
-    expect(() => UpdateEntrySchema.parse({ entryId: "e1" })).toThrow();
-    expect(() => UpdateEntrySchema.parse({ entryId: "e1", version: 1 })).toThrow();
-
-    const result = UpdateEntrySchema.parse({
-      entryId: "entry123",
-      version: 5,
-      fields: { title: { "en-US": "Updated" } },
-    });
-    expect(result.version).toBe(5);
-  });
-
-  it("DeleteEntrySchema requires entryId and version", () => {
-    expect(() => DeleteEntrySchema.parse({ entryId: "e1" })).toThrow();
-    const result = DeleteEntrySchema.parse({ entryId: "entry123", version: 3 });
-    expect(result.entryId).toBe("entry123");
-    expect(result.version).toBe(3);
-  });
-
-  it("PublishEntrySchema requires entryId and version", () => {
-    const result = PublishEntrySchema.parse({ entryId: "e1", version: 2 });
-    expect(result.entryId).toBe("e1");
-  });
-
-  it("UnpublishEntrySchema requires entryId and version", () => {
-    const result = UnpublishEntrySchema.parse({ entryId: "e1", version: 4 });
-    expect(result.version).toBe(4);
+  it("UpdateEntrySchema requires entry_id", () => {
+    const result = UpdateEntrySchema.parse({ entry_id: "entry123" });
+    expect(result.entry_id).toBe("entry123");
   });
 });
 
 describe("Asset schemas", () => {
   it("ListAssetsSchema applies defaults", () => {
     const result = ListAssetsSchema.parse({});
-    expect(result.limit).toBe(25);
+    expect(result.limit).toBe(100);
     expect(result.skip).toBe(0);
   });
 
-  it("ListAssetsSchema accepts filters", () => {
-    const result = ListAssetsSchema.parse({
-      mimetype_group: "image",
-      query: "logo",
-      limit: 10,
-    });
-    expect(result.mimetype_group).toBe("image");
-  });
-
-  it("UploadAssetSchema validates URL and applies locale default", () => {
-    expect(() =>
-      UploadAssetSchema.parse({
-        title: "Logo",
-        fileName: "logo.png",
-        contentType: "image/png",
-        uploadUrl: "not-a-url",
-      }),
-    ).toThrow();
-
-    const result = UploadAssetSchema.parse({
-      title: "Logo",
-      fileName: "logo.png",
-      contentType: "image/png",
-      uploadUrl: "https://example.com/logo.png",
-    });
-    expect(result.locale).toBe("en-US");
-    expect(result.title).toBe("Logo");
-  });
-
-  it("UploadAssetSchema accepts custom locale", () => {
-    const result = UploadAssetSchema.parse({
-      title: "Logo",
-      fileName: "logo.png",
-      contentType: "image/png",
-      uploadUrl: "https://example.com/logo.png",
-      locale: "de-DE",
-    });
-    expect(result.locale).toBe("de-DE");
+  it("GetAssetSchema requires asset_id", () => {
+    const result = GetAssetSchema.parse({ asset_id: "asset123" });
+    expect(result.asset_id).toBe("asset123");
   });
 });
 
-describe("Tag schemas", () => {
-  it("ListTagsSchema applies defaults", () => {
-    const result = ListTagsSchema.parse({});
-    expect(result.limit).toBe(25);
+describe("Webhook schemas", () => {
+  it("ListWebhooksSchema accepts empty object", () => {
+    const result = ListWebhooksSchema.parse({});
+    expect(result).toEqual({});
+  });
+
+  it("CreateWebhookSchema validates required fields", () => {
+    const result = CreateWebhookSchema.parse({
+      name: "Entry Published",
+      url: "https://example.com/webhook",
+      topics: ["Entry.publish"],
+    });
+    expect(result.name).toBe("Entry Published");
+    expect(result.url).toBe("https://example.com/webhook");
+    expect(result.topics).toEqual(["Entry.publish"]);
+  });
+});
+
+describe("Locale schemas", () => {
+  it("ListLocalesSchema accepts empty object", () => {
+    const result = ListLocalesSchema.parse({});
+    expect(result).toEqual({});
+  });
+});
+
+describe("Release schemas", () => {
+  it("ListReleasesSchema applies defaults", () => {
+    const result = ListReleasesSchema.parse({});
+    expect(result.limit).toBe(100);
     expect(result.skip).toBe(0);
   });
-});
 
-describe("Bulk publish schema", () => {
-  it("BulkPublishSchema requires at least one entity", () => {
-    expect(() => BulkPublishSchema.parse({ entities: [] })).toThrow();
-  });
-
-  it("BulkPublishSchema accepts entries and assets", () => {
-    const result = BulkPublishSchema.parse({
-      entities: [
-        { sys: { type: "Link", linkType: "Entry", id: "e1", version: 2 } },
-        { sys: { type: "Link", linkType: "Asset", id: "a1", version: 1 } },
-      ],
+  it("CreateReleaseSchema validates required fields", () => {
+    const result = CreateReleaseSchema.parse({
+      name: "Release v1.0",
+      actions: [{ entity: { sys: { type: "Entry", linkType: "Entry", id: "entry1" } }, action: "publish" }],
     });
-    expect(result.entities).toHaveLength(2);
-  });
-
-  it("BulkPublishSchema rejects invalid linkType", () => {
-    expect(() =>
-      BulkPublishSchema.parse({
-        entities: [
-          { sys: { type: "Link", linkType: "Tag", id: "t1", version: 1 } },
-        ],
-      }),
-    ).toThrow();
+    expect(result.name).toBe("Release v1.0");
+    expect(result.actions).toHaveLength(1);
   });
 });

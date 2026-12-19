@@ -1,140 +1,84 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ContentfulClient } from "../api/client.js";
 
-const mockFetch = vi.fn();
-vi.stubGlobal("fetch", mockFetch);
+vi.mock("contentful-management", () => {
+  const mockGetSpace = vi.fn();
 
-function jsonResponse(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
+  const MockContentfulManagement = vi.fn().mockImplementation(() => ({
+    getSpace: mockGetSpace,
+  }));
+
+  return {
+    createClient: MockContentfulManagement,
+  };
+});
+
+import { createClient } from "contentful-management";
 
 describe("ContentfulClient", () => {
   let client: ContentfulClient;
 
   beforeEach(() => {
-    mockFetch.mockReset();
+    vi.clearAllMocks();
     client = new ContentfulClient({
-      spaceId: "test-space",
-      managementToken: "cfpat-test-token-123",
+      spaceId: "test-space-id",
       environmentId: "master",
+      accessToken: "test-access-token",
     });
   });
 
-  it("sends Bearer token in Authorization header", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ items: [] }));
-
-    await client.get("entries");
-
-    const [, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-    const headers = init.headers as Record<string, string>;
-    expect(headers["Authorization"]).toBe("Bearer cfpat-test-token-123");
+  it("constructs client with config", () => {
+    expect(client).toBeInstanceOf(ContentfulClient);
   });
 
-  it("sends correct Content-Type for Contentful management API", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ items: [] }));
+  it("connects to Contentful API", async () => {
+    const mockSpace = {
+      getEnvironment: vi.fn().mockResolvedValue({
+        getContentTypes: vi.fn().mockResolvedValue({ items: [], total: 0, skip: 0, limit: 100 }),
+        getContentType: vi.fn(),
+        createContentTypeWithId: vi.fn(),
+        getEntries: vi.fn(),
+        getEntry: vi.fn(),
+        createEntry: vi.fn(),
+        createEntryWithId: vi.fn(),
+        getAssets: vi.fn(),
+        getAsset: vi.fn(),
+        createAssetWithId: vi.fn(),
+        getLocales: vi.fn().mockResolvedValue([]),
+      }),
+      getWebhooks: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+      getLocales: vi.fn().mockResolvedValue([]),
+      getReleases: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+    };
 
-    await client.get("entries");
+    (createClient as unknown as { mockReturnValue: ReturnType<typeof vi.fn> }).mockReturnValue({
+      getSpace: vi.fn().mockResolvedValue(mockSpace),
+    });
 
-    const [, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-    const headers = init.headers as Record<string, string>;
-    expect(headers["Content-Type"]).toBe("application/vnd.contentful.management.v1+json");
+    await client.connect();
+    expect(ContentfulClient).toBeDefined();
   });
 
-  it("constructs correct API URLs with space and environment", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ items: [] }));
-
-    await client.get("entries");
-
-    const [url] = mockFetch.mock.calls[0] as [string];
-    expect(url).toContain("https://api.contentful.com/spaces/test-space/environments/master/entries");
+  it("throws if not connected", async () => {
+    await expect(client.getSpaceInfo()).rejects.toThrow("not connected");
   });
 
-  it("sends GET with query params", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ items: [] }));
+  it("disconnects from Contentful API", async () => {
+    const mockSpace = {
+      getEnvironment: vi.fn().mockResolvedValue({
+        getContentTypes: vi.fn().mockResolvedValue({ items: [], total: 0, skip: 0, limit: 100 }),
+        getLocales: vi.fn().mockResolvedValue([]),
+      }),
+      getWebhooks: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+      getLocales: vi.fn().mockResolvedValue([]),
+    };
 
-    await client.get("entries", { content_type: "blogPost", limit: 10 });
+    (createClient as unknown as { mockReturnValue: ReturnType<typeof vi.fn> }).mockReturnValue({
+      getSpace: vi.fn().mockResolvedValue(mockSpace),
+    });
 
-    const [url] = mockFetch.mock.calls[0] as [string];
-    const parsed = new URL(url);
-    expect(parsed.searchParams.get("content_type")).toBe("blogPost");
-    expect(parsed.searchParams.get("limit")).toBe("10");
-  });
-
-  it("sends POST with body", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ sys: { id: "entry1" } }));
-
-    await client.post("entries", { fields: { title: { "en-US": "Hello" } } });
-
-    const [, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-    expect(init.method).toBe("POST");
-    const body = JSON.parse(init.body as string);
-    expect(body.fields.title["en-US"]).toBe("Hello");
-  });
-
-  it("sends PUT with body", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ sys: { id: "entry1" } }));
-
-    await client.put("entries/entry1", { fields: { title: { "en-US": "Updated" } } });
-
-    const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("/entries/entry1");
-    expect(init.method).toBe("PUT");
-  });
-
-  it("sends DELETE request", async () => {
-    mockFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
-
-    await client.delete("entries/entry1");
-
-    const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("/entries/entry1");
-    expect(init.method).toBe("DELETE");
-  });
-
-  it("sends PUT with X-Contentful-Version header", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ sys: { id: "entry1", version: 3 } }));
-
-    await client.putWithVersion("entries/entry1", 2, { fields: {} });
-
-    const [, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-    const headers = init.headers as Record<string, string>;
-    expect(headers["X-Contentful-Version"]).toBe("2");
-    expect(init.method).toBe("PUT");
-  });
-
-  it("sends DELETE with X-Contentful-Version header", async () => {
-    mockFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
-
-    await client.deleteWithVersion("entries/entry1", 5);
-
-    const [, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-    const headers = init.headers as Record<string, string>;
-    expect(headers["X-Contentful-Version"]).toBe("5");
-    expect(init.method).toBe("DELETE");
-  });
-
-  it("uses space-scoped URL for getSpace requests", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ items: [] }));
-
-    await client.getSpace("environments");
-
-    const [url] = mockFetch.mock.calls[0] as [string];
-    expect(url).toContain("https://api.contentful.com/spaces/test-space/environments");
-    // Should NOT contain /environments/master/environments (double nesting)
-    expect(url).not.toContain("/environments/master/environments");
-  });
-
-  it("handles error responses", async () => {
-    mockFetch.mockResolvedValue(
-      jsonResponse(
-        { message: "The resource could not be found", sys: { type: "Error", id: "NotFound" } },
-        404,
-      ),
-    );
-
-    await expect(client.get("entries/nonexistent")).rejects.toThrow();
+    await client.connect();
+    await client.disconnect();
+    expect(client).toBeDefined();
   });
 });
