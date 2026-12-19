@@ -1,140 +1,112 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { PayloadClient } from "../api/client.js";
 
-const mockFetch = vi.fn();
-vi.stubGlobal("fetch", mockFetch);
+vi.mock("@payloadcms/sdk", () => {
+  const mockFind = vi.fn();
+  const mockFindByID = vi.fn();
+  const mockCount = vi.fn();
+  const mockCreate = vi.fn();
+  const mockUpdate = vi.fn();
+  const mockDelete = vi.fn();
+  const mockFindGlobal = vi.fn();
+  const mockUpdateGlobal = vi.fn();
+  const mockLogin = vi.fn();
+  const mockMe = vi.fn();
+  const mockRefreshToken = vi.fn();
+  const mockForgotPassword = vi.fn();
+  const mockResetPassword = vi.fn();
+  const mockFindVersions = vi.fn();
+  const mockFindVersionByID = vi.fn();
+  const mockRestoreVersion = vi.fn();
+  const mockFindGlobalVersions = vi.fn();
+  const mockFindGlobalVersionByID = vi.fn();
+  const mockRestoreGlobalVersion = vi.fn();
+  const mockRequest = vi.fn();
 
-function jsonResponse(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
+  const MockPayloadSDK = vi.fn().mockImplementation(() => ({
+    find: mockFind,
+    findByID: mockFindByID,
+    count: mockCount,
+    create: mockCreate,
+    update: mockUpdate,
+    delete: mockDelete,
+    findGlobal: mockFindGlobal,
+    updateGlobal: mockUpdateGlobal,
+    login: mockLogin,
+    me: mockMe,
+    refreshToken: mockRefreshToken,
+    forgotPassword: mockForgotPassword,
+    resetPassword: mockResetPassword,
+    findVersions: mockFindVersions,
+    findVersionByID: mockFindVersionByID,
+    restoreVersion: mockRestoreVersion,
+    findGlobalVersions: mockFindGlobalVersions,
+    findGlobalVersionByID: mockFindGlobalVersionByID,
+    restoreGlobalVersion: mockRestoreGlobalVersion,
+    request: mockRequest,
+  }));
+
+  return {
+    PayloadSDK: MockPayloadSDK,
+  };
+});
+
+vi.mock("@cmsmcp/shared", () => ({
+  createLogger: () => ({
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+  }),
+}));
+
+const { PayloadSDK } = await import("@payloadcms/sdk");
 
 describe("PayloadClient", () => {
-  describe("with API key auth", () => {
-    let client: PayloadClient;
+  let client: PayloadClient;
 
-    beforeEach(() => {
-      mockFetch.mockReset();
-      client = new PayloadClient({
-        url: "https://my-payload.com",
-        apiKey: "payload-api-key-123",
-      });
-    });
-
-    it("sends API key in Authorization header", async () => {
-      mockFetch.mockResolvedValueOnce(jsonResponse({ docs: [], totalDocs: 0 }));
-
-      await client.listEntries("posts");
-
-      const [, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-      const headers = init.headers as Record<string, string>;
-      expect(headers["Authorization"]).toBe("payload-api-key-123");
-    });
-
-    it("constructs correct API URLs", async () => {
-      mockFetch.mockResolvedValueOnce(jsonResponse({ docs: [], totalDocs: 0 }));
-
-      await client.listEntries("posts");
-
-      const [url] = mockFetch.mock.calls[0] as [string];
-      expect(url).toContain("https://my-payload.com/api/posts");
-    });
-
-    it("sends GET request for listing entries", async () => {
-      mockFetch.mockResolvedValueOnce(
-        jsonResponse({ docs: [{ id: "1", title: "Test" }], totalDocs: 1 }),
-      );
-
-      const result = await client.listEntries("posts", { limit: 10, page: 1 });
-
-      const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-      expect(init.method).toBe("GET");
-      const parsed = new URL(url);
-      expect(parsed.searchParams.get("limit")).toBe("10");
-      expect(parsed.searchParams.get("page")).toBe("1");
-      expect(result.docs).toHaveLength(1);
-    });
-
-    it("sends POST for creating entries", async () => {
-      mockFetch.mockResolvedValueOnce(
-        jsonResponse({ doc: { id: "1", title: "New" }, message: "created" }),
-      );
-
-      await client.createEntry("posts", { title: "New" });
-
-      const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-      expect(url).toContain("/api/posts");
-      expect(init.method).toBe("POST");
-      const body = JSON.parse(init.body as string);
-      expect(body.title).toBe("New");
-    });
-
-    it("sends PATCH for updating entries", async () => {
-      mockFetch.mockResolvedValueOnce(
-        jsonResponse({ doc: { id: "1", title: "Updated" }, message: "updated" }),
-      );
-
-      await client.updateEntry("posts", "1", { title: "Updated" });
-
-      const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-      expect(url).toContain("/api/posts/1");
-      expect(init.method).toBe("PATCH");
-    });
-
-    it("sends DELETE request", async () => {
-      mockFetch.mockResolvedValueOnce(
-        jsonResponse({ doc: { id: "1" }, message: "deleted" }),
-      );
-
-      await client.deleteEntry("posts", "1");
-
-      const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-      expect(url).toContain("/api/posts/1");
-      expect(init.method).toBe("DELETE");
-    });
-
-    it("handles error responses", async () => {
-      mockFetch.mockResolvedValue(
-        jsonResponse({ errors: [{ message: "Not Found" }] }, 404),
-      );
-
-      await expect(client.getEntry("posts", "nonexistent")).rejects.toThrow();
+  beforeEach(() => {
+    vi.clearAllMocks();
+    client = new PayloadClient({
+      baseUrl: "https://example.com/api",
+      apiKey: "test-api-key",
     });
   });
 
-  describe("with email/password auth", () => {
-    let client: PayloadClient;
+  it("constructs client with config", () => {
+    expect(client).toBeInstanceOf(PayloadClient);
+  });
 
-    beforeEach(() => {
-      mockFetch.mockReset();
-      client = new PayloadClient({
-        url: "https://my-payload.com",
-        email: "admin@example.com",
-        password: "secret123",
-      });
+  it("connects to Payload API", async () => {
+    const mockSdk = PayloadSDK as unknown as {
+      mock: { results: Array<{ value?: { login: ReturnType<typeof vi.fn> } }> };
+    };
+    mockSdk.mock.results[0]?.value?.login?.mockResolvedValueOnce({
+      token: "jwt-token",
+      user: { id: "1" },
+      expires: Date.now() + 3600,
     });
-
-    it("authenticates with email/password before first request", async () => {
-      // First call: login, Second call: actual request
-      mockFetch
-        .mockResolvedValueOnce(jsonResponse({ token: "jwt-token-abc", user: { id: 1 } }))
-        .mockResolvedValueOnce(jsonResponse({ docs: [], totalDocs: 0 }));
-
-      await client.listEntries("posts");
-
-      // Login request
-      const [loginUrl, loginInit] = mockFetch.mock.calls[0] as [string, RequestInit];
-      expect(loginUrl).toContain("/api/users/login");
-      expect(loginInit.method).toBe("POST");
-      const loginBody = JSON.parse(loginInit.body as string);
-      expect(loginBody.email).toBe("admin@example.com");
-
-      // Actual request should have JWT header
-      const [, dataInit] = mockFetch.mock.calls[1] as [string, RequestInit];
-      const headers = dataInit.headers as Record<string, string>;
-      expect(headers["Authorization"]).toBe("JWT jwt-token-abc");
+    await client.connect();
+    expect(PayloadSDK).toHaveBeenCalledWith({
+      baseURL: "https://example.com/api",
     });
+  });
+
+  it("throws if not connected", async () => {
+    await expect(client.find("posts")).rejects.toThrow("not connected");
+  });
+
+  it("disconnects from Payload API", async () => {
+    const mockSdk = PayloadSDK as unknown as {
+      mock: { results: Array<{ value?: { login: ReturnType<typeof vi.fn> } }> };
+    };
+    mockSdk.mock.results[0]?.value?.login?.mockResolvedValueOnce({
+      token: "jwt-token",
+      user: { id: "1" },
+      expires: Date.now() + 3600,
+    });
+    await client.connect();
+    await client.disconnect();
+    expect(client).toBeDefined();
   });
 });

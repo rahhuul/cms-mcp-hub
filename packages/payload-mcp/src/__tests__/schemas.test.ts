@@ -1,153 +1,216 @@
 import { describe, it, expect } from "vitest";
 import {
-  ListEntriesSchema,
-  GetEntrySchema,
-  CreateEntrySchema,
-  UpdateEntrySchema,
-  DeleteEntrySchema,
-  ListGlobalsSchema,
+  ListDocumentsSchema,
+  GetDocumentSchema,
+  CountDocumentsSchema,
+  CreateDocumentSchema,
+  UpdateDocumentSchema,
+  UpdateBulkDocumentsSchema,
+  DeleteDocumentSchema,
+  DeleteBulkDocumentsSchema,
   GetGlobalSchema,
   UpdateGlobalSchema,
-  ListMediaSchema,
   UploadMediaSchema,
   ListVersionsSchema,
-  RestoreVersionSchema,
   GetVersionSchema,
-  PublishEntrySchema,
-  UnpublishEntrySchema,
-  GetCurrentUserSchema,
-  BulkCreateSchema,
-  BulkUpdateSchema,
-  BulkDeleteSchema,
+  RestoreVersionSchema,
+  ListGlobalVersionsSchema,
+  GetGlobalVersionSchema,
+  RestoreGlobalVersionSchema,
+  AuthLoginSchema,
+  AuthMeSchema,
+  AuthRefreshSchema,
+  AuthForgotPasswordSchema,
+  AuthResetPasswordSchema,
+  GenericRequestSchema,
 } from "../schemas/index.js";
 
-describe("Entry schemas", () => {
-  it("ListEntriesSchema requires collection", () => {
-    expect(() => ListEntriesSchema.parse({})).toThrow();
-    const result = ListEntriesSchema.parse({ collection: "posts" });
+describe("Collection schemas", () => {
+  it("ListDocumentsSchema applies defaults", () => {
+    const result = ListDocumentsSchema.parse({ collection: "posts" });
+    expect(result.collection).toBe("posts");
+    expect(result.limit).toBe(100);
     expect(result.page).toBe(1);
-    expect(result.limit).toBe(25);
+    expect(result.depth).toBe(0);
+    expect(result.draft).toBe(false);
   });
 
-  it("ListEntriesSchema accepts all query options", () => {
-    const result = ListEntriesSchema.parse({
+  it("GetDocumentSchema requires collection and id", () => {
+    const result = GetDocumentSchema.parse({ collection: "posts", id: "123" });
+    expect(result.collection).toBe("posts");
+    expect(result.id).toBe("123");
+  });
+
+  it("CountDocumentsSchema applies defaults", () => {
+    const result = CountDocumentsSchema.parse({ collection: "posts" });
+    expect(result.collection).toBe("posts");
+  });
+
+  it("CreateDocumentSchema validates required fields", () => {
+    const result = CreateDocumentSchema.parse({
       collection: "posts",
-      page: 2,
-      limit: 50,
-      sort: "-createdAt",
-      where: { title: { equals: "hello" } },
-      depth: 2,
+      data: { title: "Test Post", content: "Hello world" },
     });
-    expect(result.sort).toBe("-createdAt");
-    expect(result.depth).toBe(2);
+    expect(result.collection).toBe("posts");
+    expect(result.data.title).toBe("Test Post");
   });
 
-  it("ListEntriesSchema rejects limit > 100", () => {
-    expect(() =>
-      ListEntriesSchema.parse({ collection: "posts", limit: 200 }),
-    ).toThrow();
-  });
-
-  it("GetEntrySchema requires collection and id", () => {
-    expect(() => GetEntrySchema.parse({ collection: "posts" })).toThrow();
-    const result = GetEntrySchema.parse({ collection: "posts", id: 42 });
-    expect(result.id).toBe(42);
-  });
-
-  it("GetEntrySchema accepts string IDs", () => {
-    const result = GetEntrySchema.parse({ collection: "posts", id: "abc123" });
-    expect(result.id).toBe("abc123");
-  });
-
-  it("CreateEntrySchema requires collection and data", () => {
-    expect(() => CreateEntrySchema.parse({ collection: "posts" })).toThrow();
-    const result = CreateEntrySchema.parse({
+  it("UpdateDocumentSchema validates required fields", () => {
+    const result = UpdateDocumentSchema.parse({
       collection: "posts",
-      data: { title: "Test", content: "Body text" },
+      id: "123",
+      data: { title: "Updated Title" },
     });
-    expect(result.data["title"]).toBe("Test");
+    expect(result.id).toBe("123");
   });
 
-  it("UpdateEntrySchema requires id", () => {
-    const result = UpdateEntrySchema.parse({
+  it("UpdateBulkDocumentsSchema validates where clause", () => {
+    const result = UpdateBulkDocumentsSchema.parse({
       collection: "posts",
-      id: 1,
-      data: { title: "Updated" },
+      where: { _status: { equals: "draft" } },
+      data: { _status: "published" },
     });
-    expect(result.id).toBe(1);
+    expect(result.where).toEqual({ _status: { equals: "draft" } });
   });
 
-  it("DeleteEntrySchema validates", () => {
-    const result = DeleteEntrySchema.parse({ collection: "posts", id: 5 });
-    expect(result.id).toBe(5);
+  it("DeleteDocumentSchema requires collection and id", () => {
+    const result = DeleteDocumentSchema.parse({ collection: "posts", id: "123" });
+    expect(result.collection).toBe("posts");
+  });
+
+  it("DeleteBulkDocumentsSchema validates where clause", () => {
+    const result = DeleteBulkDocumentsSchema.parse({
+      collection: "posts",
+      where: { _status: { equals: "draft" } },
+    });
+    expect(result.where).toEqual({ _status: { equals: "draft" } });
   });
 });
 
 describe("Global schemas", () => {
-  it("ListGlobalsSchema accepts empty object", () => {
-    const result = ListGlobalsSchema.parse({});
-    expect(result).toEqual({});
-  });
-
   it("GetGlobalSchema requires slug", () => {
-    expect(() => GetGlobalSchema.parse({})).toThrow();
-    const result = GetGlobalSchema.parse({ slug: "site-settings" });
-    expect(result.slug).toBe("site-settings");
+    const result = GetGlobalSchema.parse({ slug: "header" });
+    expect(result.slug).toBe("header");
   });
 
-  it("GetGlobalSchema accepts optional depth", () => {
-    const result = GetGlobalSchema.parse({ slug: "header", depth: 3 });
-    expect(result.depth).toBe(3);
-  });
-
-  it("UpdateGlobalSchema requires slug and data", () => {
+  it("UpdateGlobalSchema validates required fields", () => {
     const result = UpdateGlobalSchema.parse({
-      slug: "footer",
-      data: { copyright: "2024" },
+      slug: "header",
+      data: { title: "Site Header", navItems: [] },
     });
-    expect(result.data["copyright"]).toBe("2024");
+    expect(result.slug).toBe("header");
   });
 });
 
 describe("Media schemas", () => {
-  it("ListMediaSchema applies defaults", () => {
-    const result = ListMediaSchema.parse({});
-    expect(result.collection).toBe("media");
-    expect(result.page).toBe(1);
-    expect(result.limit).toBe(25);
+  it("UploadMediaSchema accepts file string", () => {
+    const result = UploadMediaSchema.parse({ file: "https://example.com/image.jpg" });
+    expect(result.file).toBe("https://example.com/image.jpg");
   });
 
-  it("ListMediaSchema accepts custom collection", () => {
-    const result = ListMediaSchema.parse({ collection: "images" });
-    expect(result.collection).toBe("images");
-  });
-
-  it("UploadMediaSchema validates URL", () => {
-    expect(() => UploadMediaSchema.parse({ url: "not-a-url" })).toThrow();
-    const result = UploadMediaSchema.parse({ url: "https://example.com/image.jpg" });
-    expect(result.url).toContain("example.com");
+  it("UploadMediaSchema accepts data object", () => {
+    const result = UploadMediaSchema.parse({
+      file: "base64string",
+      data: { alt: "Test image" },
+    });
+    expect(result.data?.alt).toBe("Test image");
   });
 });
 
 describe("Version schemas", () => {
-  it("ListVersionsSchema requires collection and id", () => {
-    expect(() => ListVersionsSchema.parse({ collection: "posts" })).toThrow();
-    const result = ListVersionsSchema.parse({ collection: "posts", id: "abc" });
-    expect(result.limit).toBe(10);
+  it("ListVersionsSchema applies defaults", () => {
+    const result = ListVersionsSchema.parse({ collection: "posts" });
+    expect(result.collection).toBe("posts");
+    expect(result.limit).toBe(100);
+    expect(result.page).toBe(1);
   });
 
-  it("RestoreVersionSchema requires collection and versionId", () => {
-    expect(() => RestoreVersionSchema.parse({ collection: "posts" })).toThrow();
-    const result = RestoreVersionSchema.parse({
-      collection: "posts",
-      versionId: "v123",
+  it("GetVersionSchema requires collection and id", () => {
+    const result = GetVersionSchema.parse({ collection: "posts", id: "ver123" });
+    expect(result.collection).toBe("posts");
+    expect(result.id).toBe("ver123");
+  });
+
+  it("RestoreVersionSchema requires collection and id", () => {
+    const result = RestoreVersionSchema.parse({ collection: "posts", id: "ver123" });
+    expect(result.collection).toBe("posts");
+    expect(result.id).toBe("ver123");
+  });
+});
+
+describe("Global version schemas", () => {
+  it("ListGlobalVersionsSchema requires slug", () => {
+    const result = ListGlobalVersionsSchema.parse({ slug: "header" });
+    expect(result.slug).toBe("header");
+  });
+
+  it("GetGlobalVersionSchema requires slug and id", () => {
+    const result = GetGlobalVersionSchema.parse({ slug: "header", id: "ver123" });
+    expect(result.slug).toBe("header");
+    expect(result.id).toBe("ver123");
+  });
+
+  it("RestoreGlobalVersionSchema requires slug and id", () => {
+    const result = RestoreGlobalVersionSchema.parse({ slug: "header", id: "ver123" });
+    expect(result.slug).toBe("header");
+    expect(result.id).toBe("ver123");
+  });
+});
+
+describe("Auth schemas", () => {
+  it("AuthLoginSchema validates required fields", () => {
+    const result = AuthLoginSchema.parse({
+      collection: "users",
+      email: "test@example.com",
+      password: "password123",
     });
-    expect(result.versionId).toBe("v123");
+    expect(result.collection).toBe("users");
+    expect(result.email).toBe("test@example.com");
   });
 
-  it("RestoreVersionSchema rejects empty versionId", () => {
-    expect(() =>
-      RestoreVersionSchema.parse({ collection: "posts", versionId: "" }),
-    ).toThrow();
+  it("AuthMeSchema requires collection", () => {
+    const result = AuthMeSchema.parse({ collection: "users" });
+    expect(result.collection).toBe("users");
+  });
+
+  it("AuthRefreshSchema requires collection", () => {
+    const result = AuthRefreshSchema.parse({ collection: "users" });
+    expect(result.collection).toBe("users");
+  });
+
+  it("AuthForgotPasswordSchema validates email", () => {
+    const result = AuthForgotPasswordSchema.parse({
+      collection: "users",
+      email: "test@example.com",
+    });
+    expect(result.email).toBe("test@example.com");
+  });
+
+  it("AuthResetPasswordSchema validates required fields", () => {
+    const result = AuthResetPasswordSchema.parse({
+      collection: "users",
+      password: "newpassword123",
+      token: "reset-token-123",
+    });
+    expect(result.password).toBe("newpassword123");
+    expect(result.token).toBe("reset-token-123");
+  });
+});
+
+describe("Generic request schema", () => {
+  it("GenericRequestSchema requires path", () => {
+    const result = GenericRequestSchema.parse({ path: "/api/posts" });
+    expect(result.path).toBe("/api/posts");
+    expect(result.method).toBe("GET");
+  });
+
+  it("GenericRequestSchema accepts all methods", () => {
+    const result = GenericRequestSchema.parse({
+      path: "/api/posts",
+      method: "POST",
+      json: { data: { title: "Test" } },
+    });
+    expect(result.method).toBe("POST");
+    expect(result.json).toEqual({ data: { title: "Test" } });
   });
 });

@@ -1,382 +1,345 @@
 /**
- * Payload CMS REST API client.
- *
- * Supports two auth modes:
- * 1. API Key via Authorization header (set in constructor)
- * 2. Email/password login to obtain JWT (lazy, on first request)
+ * Payload CMS API Client using @payloadcms/sdk
+ * Wraps the Payload REST API for MCP server usage
  */
 
-import { ApiClient, createLogger, type Logger } from "@cmsmcp/shared";
+import { PayloadSDK } from "@payloadcms/sdk";
+import { createLogger, type Logger } from "@cmsmcp/shared";
 import type {
   PayloadConfig,
-  PayloadCollection,
-  PayloadGlobal,
-  PayloadEntry,
-  PayloadListResponse,
-  PayloadAccessResult,
-  PayloadVersionsResponse,
+  PayloadQueryParams,
+  PayloadCreateParams,
+  PayloadUpdateParams,
+  PayloadCollectionResponse,
+  PayloadCollectionDoc,
+  PayloadGlobalDoc,
+  PayloadMediaDoc,
+  PayloadAuthLoginResponse,
+  PayloadAuthMeResponse,
+  PayloadVersionResponse,
+  PayloadVersionDoc,
 } from "../types/index.js";
 
 export class PayloadClient {
-  private readonly api: ApiClient;
-  private readonly logger: Logger;
   private readonly config: PayloadConfig;
-  private jwtToken: string | null = null;
-  private collectionsCache: PayloadCollection[] | null = null;
+  private readonly logger: Logger;
+  private sdk: PayloadSDK | null = null;
+  private connected = false;
+  private authToken: string | null = null;
 
   constructor(config: PayloadConfig) {
     this.config = config;
     this.logger = createLogger("payload");
-
-    const headers: Record<string, string> = {};
-    if (config.apiKey) {
-      headers["Authorization"] = `${config.apiKey}`;
-    }
-
-    this.api = new ApiClient(
-      {
-        baseUrl: `${config.url.replace(/\/+$/, "")}/api`,
-        headers,
-        maxRetries: 3,
-        rateLimitPerSecond: 10,
-        timeoutMs: 30_000,
-      },
-      this.logger,
-    );
   }
 
-  // ─── Authentication ─────────────────────────────────────────────
-
-  /** Login with email/password to get JWT token */
-  private async ensureAuth(): Promise<void> {
-    if (this.config.apiKey || this.jwtToken) return;
-    if (!this.config.email || !this.config.password) {
-      throw new Error(
-        "Payload CMS requires either an API key or email/password credentials. "
-        + "Set PAYLOAD_API_KEY or both PAYLOAD_EMAIL and PAYLOAD_PASSWORD.",
-      );
+  /** Connect to Payload API (initialize SDK) */
+  async connect(): Promise<void> {
+    if (this.connected && this.sdk) {
+      return;
     }
 
-    const result = await this.api.post<{ token: string; user: unknown }>(
-      "users/login",
-      { email: this.config.email, password: this.config.password },
-    );
-    this.jwtToken = result.token;
-    this.logger.info("Authenticated with Payload CMS via email/password");
-  }
+    this.sdk = new PayloadSDK({
+      baseURL: this.config.baseUrl,
+    });
 
-  /** Build extra headers for JWT auth (API key auth uses base headers) */
-  private authHeaders(): Record<string, string> | undefined {
-    if (this.jwtToken) {
-      return { Authorization: `JWT ${this.jwtToken}` };
+    // If we have JWT or credentials, authenticate
+    if (this.config.jwt) {
+      this.authToken = this.config.jwt;
+    } else if (this.config.apiKey) {
+      this.authToken = this.config.apiKey;
+    } else if (this.config.username && this.config.password && this.config.collection) {
+      const authResult = await this.login(this.config.collection, {
+        email: this.config.username,
+        password: this.config.password,
+      });
+      this.authToken = authResult.token;
     }
-    return undefined;
+
+    this.connected = true;
+    this.logger.info("Payload client connected", { baseUrl: this.config.baseUrl });
   }
 
-  /** Make an authenticated GET request */
-  private async authGet<T>(
+  /** Disconnect from Payload API */
+  async disconnect(): Promise<void> {
+    this.sdk = null;
+    this.connected = false;
+    this.authToken = null;
+    this.logger.info("Payload client disconnected");
+  }
+
+  /** Get SDK headers for authenticated requests */
+  private getHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (this.authToken) {
+      headers.Authorization = `JWT ${this.authToken}`;
+    }
+    return headers;
+  }
+
+  private assertConnected(): PayloadSDK {
+    if (!this.sdk || !this.connected) {
+      throw new Error("Payload client not connected. Call connect() first.");
+    }
+    return this.sdk;
+  }
+
+  /** Authenticate with username/password */
+  async login(collection: string, data: { email: string; password: string }): Promise<PayloadAuthLoginResponse> {
+    const sdk = this.assertConnected();
+    const result = await sdk.login({ collection, data });
+    this.authToken = result.token;
+    return result;
+  }
+
+  /** Get current authenticated user */
+  async me(collection: string): Promise<PayloadAuthMeResponse> {
+    const sdk = this.assertConnected();
+    return await sdk.me({ collection }, { headers: this.getHeaders() });
+  }
+
+  /** Refresh auth token */
+  async refreshToken(collection: string): Promise<PayloadAuthLoginResponse> {
+    const sdk = this.assertConnected();
+    const result = await sdk.refreshToken({ collection }, { headers: this.getHeaders() });
+    this.authToken = result.token;
+    return result;
+  }
+
+  /** Forgot password */
+  async forgotPassword(collection: string, data: { email: string }): Promise<{ message: string }> {
+    const sdk = this.assertConnected();
+    return await sdk.forgotPassword({ collection, data });
+  }
+
+  /** Reset password */
+  async resetPassword(collection: string, data: { password: string; token: string }): Promise<{ message: string }> {
+    const sdk = this.assertConnected();
+    return await sdk.resetPassword({ collection, data });
+  }
+
+  // ─── Collections ──────────────────────────────────────────────────
+
+  async find<T = Record<string, unknown>>(
+    collection: string,
+    params?: PayloadQueryParams,
+  ): Promise<PayloadCollectionResponse<T>> {
+    const sdk = this.assertConnected();
+    return await sdk.find({
+      collection,
+      ...params,
+      headers: this.getHeaders(),
+    });
+  }
+
+  async findByID<T = Record<string, unknown>>(
+    collection: string,
+    id: string | number,
+    params?: Omit<PayloadQueryParams, "where" | "limit" | "page">,
+  ): Promise<PayloadCollectionDoc<T>> {
+    const sdk = this.assertConnected();
+    return await sdk.findByID({
+      collection,
+      id: String(id),
+      ...params,
+      headers: this.getHeaders(),
+    });
+  }
+
+  async count(
+    collection: string,
+    params?: Pick<PayloadQueryParams, "where" | "draft" | "locale">,
+  ): Promise<{ totalDocs: number }> {
+    const sdk = this.assertConnected();
+    return await sdk.count({
+      collection,
+      ...params,
+      headers: this.getHeaders(),
+    });
+  }
+
+  async create<T = Record<string, unknown>>(
+    collection: string,
+    data: Record<string, unknown>,
+    params?: Omit<PayloadCreateParams<T>, "data">,
+  ): Promise<PayloadCollectionDoc<T>> {
+    const sdk = this.assertConnected();
+    return await sdk.create({
+      collection,
+      data,
+      ...params,
+      headers: this.getHeaders(),
+    });
+  }
+
+  async update<T = Record<string, unknown>>(
+    collection: string,
+    id: string | number,
+    data: Record<string, unknown>,
+    params?: Omit<PayloadUpdateParams<T>, "data">,
+  ): Promise<PayloadCollectionDoc<T>> {
+    const sdk = this.assertConnected();
+    return await sdk.update({
+      collection,
+      id: String(id),
+      data,
+      ...params,
+      headers: this.getHeaders(),
+    });
+  }
+
+  async updateBulk<T = Record<string, unknown>>(
+    collection: string,
+    where: Record<string, unknown>,
+    data: Record<string, unknown>,
+    params?: Omit<PayloadUpdateParams<T>, "data">,
+  ): Promise<PayloadCollectionResponse<T>> {
+    const sdk = this.assertConnected();
+    return await sdk.update({
+      collection,
+      where,
+      data,
+      ...params,
+      headers: this.getHeaders(),
+    });
+  }
+
+  async delete(collection: string, id: string | number): Promise<{ id: string }> {
+    const sdk = this.assertConnected();
+    return await sdk.delete({
+      collection,
+      id: String(id),
+      headers: this.getHeaders(),
+    });
+  }
+
+  async deleteBulk(collection: string, where: Record<string, unknown>): Promise<PayloadCollectionResponse> {
+    const sdk = this.assertConnected();
+    return await sdk.delete({
+      collection,
+      where,
+      headers: this.getHeaders(),
+    });
+  }
+
+  // ─── Globals ──────────────────────────────────────────────────────
+
+  async findGlobal<T = Record<string, unknown>>(
+    slug: string,
+    params?: PayloadQueryParams,
+  ): Promise<PayloadGlobalDoc<T>> {
+    const sdk = this.assertConnected();
+    return await sdk.findGlobal({
+      slug,
+      ...params,
+      headers: this.getHeaders(),
+    });
+  }
+
+  async updateGlobal<T = Record<string, unknown>>(
+    slug: string,
+    data: Record<string, unknown>,
+    params?: PayloadQueryParams,
+  ): Promise<PayloadGlobalDoc<T>> {
+    const sdk = this.assertConnected();
+    return await sdk.updateGlobal({
+      slug,
+      data,
+      ...params,
+      headers: this.getHeaders(),
+    });
+  }
+
+  // ─── Media ────────────────────────────────────────────────────────
+
+  async uploadMedia(file: Blob | string, data?: Record<string, unknown>): Promise<PayloadMediaDoc[]> {
+    const sdk = this.assertConnected();
+    return await sdk.create({
+      collection: "media",
+      file: file as unknown as Parameters<typeof sdk.create>[0]["file"],
+      data: data || {},
+      headers: this.getHeaders(),
+    });
+  }
+
+  // ─── Versions ─────────────────────────────────────────────────────
+
+  async findVersions<T = Record<string, unknown>>(
+    collection: string,
+    params?: PayloadQueryParams,
+  ): Promise<PayloadVersionResponse<T>> {
+    const sdk = this.assertConnected();
+    return await sdk.findVersions({
+      collection,
+      ...params,
+      headers: this.getHeaders(),
+    });
+  }
+
+  async findVersionByID<T = Record<string, unknown>>(
+    collection: string,
+    id: string | number,
+    params?: Omit<PayloadQueryParams, "where" | "limit" | "page">,
+  ): Promise<PayloadVersionDoc<T>> {
+    const sdk = this.assertConnected();
+    return await sdk.findVersionByID({
+      collection,
+      id: String(id),
+      ...params,
+      headers: this.getHeaders(),
+    });
+  }
+
+  async restoreVersion(collection: string, id: string | number): Promise<PayloadCollectionDoc> {
+    const sdk = this.assertConnected();
+    return await sdk.restoreVersion({
+      collection,
+      id: String(id),
+      headers: this.getHeaders(),
+    });
+  }
+
+  async findGlobalVersions<T = Record<string, unknown>>(
+    slug: string,
+    params?: PayloadQueryParams,
+  ): Promise<PayloadVersionResponse<T>> {
+    const sdk = this.assertConnected();
+    return await sdk.findGlobalVersions({
+      slug,
+      ...params,
+      headers: this.getHeaders(),
+    });
+  }
+
+  async findGlobalVersionByID<T = Record<string, unknown>>(
+    slug: string,
+    id: string | number,
+  ): Promise<PayloadVersionDoc<T>> {
+    const sdk = this.assertConnected();
+    return await sdk.findGlobalVersionByID({
+      slug,
+      id: String(id),
+      headers: this.getHeaders(),
+    });
+  }
+
+  async restoreGlobalVersion(slug: string, id: string | number): Promise<PayloadGlobalDoc> {
+    const sdk = this.assertConnected();
+    return await sdk.restoreGlobalVersion({
+      slug,
+      id: String(id),
+      headers: this.getHeaders(),
+    });
+  }
+
+  // ─── Generic request for custom endpoints ─────────────────────────
+
+  async request<T = unknown>(
     path: string,
-    params?: Record<string, string | number | boolean | undefined>,
+    options?: RequestInit & { json?: unknown; query?: Record<string, unknown> },
   ): Promise<T> {
-    await this.ensureAuth();
-    return this.api.request<T>(path, {
-      method: "GET",
-      params,
-      headers: this.authHeaders(),
-    });
-  }
-
-  /** Make an authenticated POST request */
-  private async authPost<T>(path: string, body?: unknown): Promise<T> {
-    await this.ensureAuth();
-    return this.api.request<T>(path, {
-      method: "POST",
-      body,
-      headers: this.authHeaders(),
-    });
-  }
-
-  /** Make an authenticated PATCH request */
-  private async authPatch<T>(path: string, body?: unknown): Promise<T> {
-    await this.ensureAuth();
-    return this.api.request<T>(path, {
-      method: "PATCH",
-      body,
-      headers: this.authHeaders(),
-    });
-  }
-
-  /** Make an authenticated DELETE request */
-  private async authDelete<T>(path: string): Promise<T> {
-    await this.ensureAuth();
-    return this.api.request<T>(path, {
-      method: "DELETE",
-      headers: this.authHeaders(),
-    });
-  }
-
-  // ─── Collections ────────────────────────────────────────────────
-
-  async listCollections(): Promise<PayloadCollection[]> {
-    if (this.collectionsCache) return this.collectionsCache;
-
-    // Payload exposes collection configs at a custom admin endpoint
-    try {
-      const result = await this.authGet<{ collections: PayloadCollection[] }>(
-        "../admin/api/config",
-      );
-      this.collectionsCache = result.collections ?? [];
-      return this.collectionsCache;
-    } catch {
-      // Fallback: use the access endpoint to discover collection slugs
-      const access = await this.getAccess();
-      const slugs = Object.keys(access).filter(
-        (key) => key !== "canAccessAdmin" && typeof access[key] === "object",
-      );
-      this.collectionsCache = slugs.map((slug) => ({
-        slug,
-        labels: { singular: slug, plural: slug },
-        fields: [],
-      }));
-      return this.collectionsCache;
-    }
-  }
-
-  // ─── Entry CRUD ─────────────────────────────────────────────────
-
-  async listEntries(
-    collection: string,
-    params: {
-      limit?: number;
-      page?: number;
-      sort?: string;
-      where?: Record<string, unknown>;
-      depth?: number;
-    } = {},
-  ): Promise<PayloadListResponse> {
-    const query: Record<string, string | number | boolean | undefined> = {};
-    if (params.limit !== undefined) query["limit"] = params.limit;
-    if (params.page !== undefined) query["page"] = params.page;
-    if (params.sort) query["sort"] = params.sort;
-    if (params.depth !== undefined) query["depth"] = params.depth;
-    if (params.where) {
-      // Flatten where queries into bracket notation
-      for (const [field, condition] of Object.entries(params.where)) {
-        if (typeof condition === "object" && condition !== null) {
-          for (const [op, val] of Object.entries(condition as Record<string, unknown>)) {
-            query[`where[${field}][${op}]`] = String(val);
-          }
-        } else {
-          query[`where[${field}][equals]`] = String(condition);
-        }
-      }
-    }
-
-    return this.authGet<PayloadListResponse>(collection, query);
-  }
-
-  async getEntry(
-    collection: string,
-    id: string | number,
-    params: { depth?: number } = {},
-  ): Promise<PayloadEntry> {
-    const query: Record<string, string | number | boolean | undefined> = {};
-    if (params.depth !== undefined) query["depth"] = params.depth;
-    return this.authGet<PayloadEntry>(`${collection}/${id}`, query);
-  }
-
-  async createEntry(
-    collection: string,
-    data: Record<string, unknown>,
-  ): Promise<{ doc: PayloadEntry; message: string }> {
-    return this.authPost<{ doc: PayloadEntry; message: string }>(collection, data);
-  }
-
-  async updateEntry(
-    collection: string,
-    id: string | number,
-    data: Record<string, unknown>,
-  ): Promise<{ doc: PayloadEntry; message: string }> {
-    return this.authPatch<{ doc: PayloadEntry; message: string }>(`${collection}/${id}`, data);
-  }
-
-  async deleteEntry(
-    collection: string,
-    id: string | number,
-  ): Promise<{ doc: PayloadEntry; message: string }> {
-    return this.authDelete<{ doc: PayloadEntry; message: string }>(`${collection}/${id}`);
-  }
-
-  // ─── Globals ────────────────────────────────────────────────────
-
-  async listGlobals(): Promise<PayloadGlobal[]> {
-    try {
-      const result = await this.authGet<{ globals: PayloadGlobal[] }>(
-        "../admin/api/config",
-      );
-      return result.globals ?? [];
-    } catch {
-      // If config endpoint unavailable, return empty
-      return [];
-    }
-  }
-
-  async getGlobal(
-    slug: string,
-    params: { depth?: number } = {},
-  ): Promise<PayloadEntry> {
-    const query: Record<string, string | number | boolean | undefined> = {};
-    if (params.depth !== undefined) query["depth"] = params.depth;
-    return this.authGet<PayloadEntry>(`globals/${slug}`, query);
-  }
-
-  async updateGlobal(
-    slug: string,
-    data: Record<string, unknown>,
-  ): Promise<{ doc: PayloadEntry; message: string }> {
-    return this.authPatch<{ doc: PayloadEntry; message: string }>(`globals/${slug}`, data);
-  }
-
-  // ─── Versions (single) ──────────────────────────────────────────
-
-  async getVersion(
-    collection: string,
-    versionId: string,
-  ): Promise<PayloadEntry> {
-    return this.authGet<PayloadEntry>(`${collection}/versions/${versionId}`);
-  }
-
-  // ─── Publishing ────────────────────────────────────────────────
-
-  async publishEntry(
-    collection: string,
-    id: string | number,
-  ): Promise<{ doc: PayloadEntry; message: string }> {
-    return this.authPatch<{ doc: PayloadEntry; message: string }>(
-      `${collection}/${id}`,
-      { _status: "published" },
-    );
-  }
-
-  async unpublishEntry(
-    collection: string,
-    id: string | number,
-  ): Promise<{ doc: PayloadEntry; message: string }> {
-    return this.authPatch<{ doc: PayloadEntry; message: string }>(
-      `${collection}/${id}`,
-      { _status: "draft" },
-    );
-  }
-
-  // ─── Current User ──────────────────────────────────────────────
-
-  async getCurrentUser(): Promise<unknown> {
-    return this.authGet<unknown>("users/me");
-  }
-
-  // ─── Bulk Operations ──────────────────────────────────────────
-
-  async bulkCreate(
-    collection: string,
-    entries: Record<string, unknown>[],
-  ): Promise<{ docs: PayloadEntry[]; errors: unknown[] }> {
-    // Payload bulk create: POST each entry individually and collect results
-    const docs: PayloadEntry[] = [];
-    const errors: unknown[] = [];
-    for (const entry of entries) {
-      try {
-        const result = await this.createEntry(collection, entry);
-        docs.push(result.doc);
-      } catch (error) {
-        errors.push({
-          data: entry,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-    return { docs, errors };
-  }
-
-  async bulkUpdate(
-    collection: string,
-    entries: Array<{ id: string | number; data: Record<string, unknown> }>,
-  ): Promise<{ docs: PayloadEntry[]; errors: unknown[] }> {
-    const docs: PayloadEntry[] = [];
-    const errors: unknown[] = [];
-    for (const entry of entries) {
-      try {
-        const result = await this.updateEntry(collection, entry.id, entry.data);
-        docs.push(result.doc);
-      } catch (error) {
-        errors.push({
-          id: entry.id,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-    return { docs, errors };
-  }
-
-  async bulkDelete(
-    collection: string,
-    ids: Array<string | number>,
-  ): Promise<{ docs: PayloadEntry[]; errors: unknown[] }> {
-    const docs: PayloadEntry[] = [];
-    const errors: unknown[] = [];
-    for (const id of ids) {
-      try {
-        const result = await this.deleteEntry(collection, id);
-        docs.push(result.doc);
-      } catch (error) {
-        errors.push({
-          id,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-    return { docs, errors };
-  }
-
-  // ─── Media ──────────────────────────────────────────────────────
-
-  async listMedia(
-    collection: string,
-    params: { limit?: number; page?: number } = {},
-  ): Promise<PayloadListResponse> {
-    const query: Record<string, string | number | boolean | undefined> = {};
-    if (params.limit !== undefined) query["limit"] = params.limit;
-    if (params.page !== undefined) query["page"] = params.page;
-    return this.authGet<PayloadListResponse>(collection, query);
-  }
-
-  // ─── Access ─────────────────────────────────────────────────────
-
-  async getAccess(): Promise<PayloadAccessResult> {
-    return this.authGet<PayloadAccessResult>("access");
-  }
-
-  // ─── Versions ───────────────────────────────────────────────────
-
-  async listVersions(
-    collection: string,
-    id: string | number,
-    params: { limit?: number; page?: number } = {},
-  ): Promise<PayloadVersionsResponse> {
-    const query: Record<string, string | number | boolean | undefined> = {};
-    if (params.limit !== undefined) query["limit"] = params.limit;
-    if (params.page !== undefined) query["page"] = params.page;
-    return this.authGet<PayloadVersionsResponse>(`${collection}/versions`, {
-      ...query,
-      "where[parent][equals]": String(id),
-    });
-  }
-
-  async restoreVersion(
-    collection: string,
-    versionId: string,
-  ): Promise<{ doc: PayloadEntry; message: string }> {
-    return this.authPost<{ doc: PayloadEntry; message: string }>(
-      `${collection}/versions/${versionId}`,
-    );
+    const sdk = this.assertConnected();
+    return await sdk.request(path, options);
   }
 }

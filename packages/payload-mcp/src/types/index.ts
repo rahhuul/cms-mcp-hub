@@ -1,58 +1,27 @@
 /**
- * Type definitions for @cmsmcp/payload
+ * Type definitions for Payload CMS REST API
  */
 
 export interface PayloadConfig {
-  url: string;
+  baseUrl: string;
   apiKey?: string;
-  email?: string;
+  jwt?: string;
+  username?: string;
   password?: string;
+  collection?: string;
 }
 
-export interface PayloadCollection {
-  slug: string;
-  labels: {
-    singular: string;
-    plural: string;
-  };
-  fields: PayloadField[];
-  auth?: boolean;
-  upload?: boolean;
-  versions?: boolean | { drafts?: boolean };
-  timestamps?: boolean;
-  [key: string]: unknown;
-}
-
-export interface PayloadField {
-  name: string;
-  type: string;
-  required?: boolean;
-  unique?: boolean;
-  localized?: boolean;
-  label?: string;
-  relationTo?: string | string[];
-  hasMany?: boolean;
-  fields?: PayloadField[];
-  [key: string]: unknown;
-}
-
-export interface PayloadGlobal {
-  slug: string;
-  label: string;
-  fields: PayloadField[];
-  versions?: boolean | { drafts?: boolean };
-  [key: string]: unknown;
-}
-
-export interface PayloadEntry {
+export type PayloadCollectionDoc<T = Record<string, unknown>> = {
   id: string | number;
-  createdAt?: string;
-  updatedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  _status?: "published" | "draft";
+  _locale?: string;
   [key: string]: unknown;
-}
+} & T;
 
-export interface PayloadListResponse {
-  docs: PayloadEntry[];
+export interface PayloadCollectionResponse<T = Record<string, unknown>> {
+  docs: PayloadCollectionDoc<T>[];
   totalDocs: number;
   limit: number;
   totalPages: number;
@@ -64,7 +33,23 @@ export interface PayloadListResponse {
   nextPage: number | null;
 }
 
-export interface PayloadMediaFile {
+export type PayloadGlobalDoc<T = Record<string, unknown>> = {
+  id: string | number;
+  createdAt: string;
+  updatedAt: string;
+  _locale?: string;
+  [key: string]: unknown;
+} & T;
+
+export type PayloadGlobalResponse<T = Record<string, unknown>> = {
+  id: string | number;
+  createdAt: string;
+  updatedAt: string;
+  _locale?: string;
+  [key: string]: unknown;
+} & T;
+
+export interface PayloadMediaDoc {
   id: string | number;
   filename: string;
   mimeType: string;
@@ -72,37 +57,92 @@ export interface PayloadMediaFile {
   width?: number;
   height?: number;
   url: string;
+  alt?: string;
   createdAt: string;
   updatedAt: string;
-  [key: string]: unknown;
 }
 
-export interface PayloadVersion {
-  id: string;
-  version: PayloadEntry;
+export interface PayloadAuthLoginResponse {
+  token: string;
+  user: PayloadCollectionDoc;
+  expires: number;
+}
+
+export interface PayloadAuthMeResponse {
+  user: PayloadCollectionDoc;
+  token: string;
+  expires: number;
+}
+
+export interface PayloadVersionDoc<T = Record<string, unknown>> {
+  id: string | number;
+  version: {
+    createdAt: string;
+    parent: string | number;
+    parentCollection: string;
+    snapshot: T;
+  };
   createdAt: string;
   updatedAt: string;
-  [key: string]: unknown;
 }
 
-export interface PayloadVersionsResponse {
-  docs: PayloadVersion[];
+export interface PayloadVersionResponse<T = Record<string, unknown>> {
+  docs: PayloadVersionDoc<T>[];
   totalDocs: number;
   limit: number;
   totalPages: number;
   page: number;
+  pagingCounter: number;
   hasPrevPage: boolean;
   hasNextPage: boolean;
   prevPage: number | null;
   nextPage: number | null;
 }
 
-export interface PayloadAccessResult {
-  [collection: string]: {
-    create: { permission: boolean };
-    read: { permission: boolean };
-    update: { permission: boolean };
-    delete: { permission: boolean };
-    [key: string]: unknown;
-  };
+export interface PayloadQueryParams {
+  depth?: number;
+  locale?: string;
+  fallbackLocale?: string;
+  select?: string;
+  populate?: string;
+  limit?: number;
+  page?: number;
+  sort?: string;
+  where?: Record<string, unknown>;
+  draft?: boolean;
+  joins?: Record<string, unknown>;
+}
+
+export interface PayloadCreateParams<T = Record<string, unknown>> {
+  data: T;
+  depth?: number;
+  locale?: string;
+  fallbackLocale?: string;
+  file?: string | Blob;
+}
+
+export interface PayloadUpdateParams<T = Record<string, unknown>> {
+  data: T;
+  depth?: number;
+  locale?: string;
+  fallbackLocale?: string;
+  file?: string | Blob;
+}
+
+export interface PayloadAuthLoginParams {
+  email: string;
+  password: string;
+}
+
+export interface PayloadAuthForgotPasswordParams {
+  email: string;
+}
+
+export interface PayloadAuthResetPasswordParams {
+  password: string;
+  token: string;
+}
+
+export interface PayloadAuthVerifyParams {
+  token: string;
 }
