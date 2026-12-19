@@ -24,6 +24,14 @@ import {
   GetBookingServiceSchema,
   ListBookingsSchema,
   GetSitePropertiesSchema,
+  CreateCartV2Schema,
+  GetCartV2Schema,
+  UpdateCartV2Schema,
+  AddCartV2LineItemsSchema,
+  RemoveCartV2LineItemsSchema,
+  CreateCheckoutV2Schema,
+  GetCheckoutV2Schema,
+  CompleteCheckoutV2Schema,
 } from "../schemas/index.js";
 
 export function registerCommerceTools(server: McpServer, client: WixClient): void {
@@ -278,6 +286,137 @@ export function registerCommerceTools(server: McpServer, client: WixClient): voi
         );
       } catch (e) {
         return mcpError(e, "wix_get_site_properties");
+      }
+    },
+  );
+
+  // ═══ Cart V2 (Unified Cart + Checkout) ════════════════════════════════════════
+
+  server.tool(
+    "wix_create_cart_v2",
+    "Create a new Cart V2 (unified cart + checkout). Optionally provide initial line items, discounts, shipping info, and buyer info.",
+    CreateCartV2Schema.shape,
+    async (p) => {
+      try {
+        const v = CreateCartV2Schema.parse(p);
+        return mcpSuccess(
+          await client.createCartV2(v),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_create_cart_v2");
+      }
+    },
+  );
+
+  server.tool(
+    "wix_get_cart_v2",
+    "Get a Cart V2 by ID with full details including line items, discounts, shipping info, and buyer info.",
+    GetCartV2Schema.shape,
+    async (p) => {
+      try {
+        const v = GetCartV2Schema.parse(p);
+        return mcpSuccess(
+          await client.getCartV2(v.cartId),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_get_cart_v2");
+      }
+    },
+  );
+
+  server.tool(
+    "wix_update_cart_v2",
+    "Update a Cart V2: add/remove line items, update quantities, apply coupons, update shipping/buyer info.",
+    UpdateCartV2Schema.shape,
+    async (p) => {
+      try {
+        const v = UpdateCartV2Schema.parse(p);
+        const { cartId, ...updates } = v;
+        return mcpSuccess(
+          await client.updateCartV2(cartId, updates),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_update_cart_v2");
+      }
+    },
+  );
+
+  server.tool(
+    "wix_add_cart_v2_line_items",
+    "Add line items to a Cart V2. Each item needs catalogItemId, quantity, and optional options.",
+    AddCartV2LineItemsSchema.shape,
+    async (p) => {
+      try {
+        const v = AddCartV2LineItemsSchema.parse(p);
+        return mcpSuccess(
+          await client.addCartV2LineItems(v.cartId, v.lineItems),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_add_cart_v2_line_items");
+      }
+    },
+  );
+
+  server.tool(
+    "wix_remove_cart_v2_line_items",
+    "Remove line items from a Cart V2 by their line item IDs.",
+    RemoveCartV2LineItemsSchema.shape,
+    async (p) => {
+      try {
+        const v = RemoveCartV2LineItemsSchema.parse(p);
+        return mcpSuccess(
+          await client.removeCartV2LineItems(v.cartId, v.lineItemIds),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_remove_cart_v2_line_items");
+      }
+    },
+  );
+
+  server.tool(
+    "wix_create_checkout_v2",
+    "Create a Checkout V2 from a Cart V2. Optionally provide shipping info and buyer info.",
+    CreateCheckoutV2Schema.shape,
+    async (p) => {
+      try {
+        const v = CreateCheckoutV2Schema.parse(p);
+        return mcpSuccess(
+          await client.createCheckoutV2(v.cartId, v),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_create_checkout_v2");
+      }
+    },
+  );
+
+  server.tool(
+    "wix_get_checkout_v2",
+    "Get a Checkout V2 by ID with full details including status, payment info, and fulfillment status.",
+    GetCheckoutV2Schema.shape,
+    async (p) => {
+      try {
+        const v = GetCheckoutV2Schema.parse(p);
+        return mcpSuccess(
+          await client.getCheckoutV2(v.checkoutId),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_get_checkout_v2");
+      }
+    },
+  );
+
+  server.tool(
+    "wix_complete_checkout_v2",
+    "Complete a Checkout V2 by processing payment. Provide payment data (e.g., payment method, transaction details).",
+    CompleteCheckoutV2Schema.shape,
+    async (p) => {
+      try {
+        const v = CompleteCheckoutV2Schema.parse(p);
+        return mcpSuccess(
+          await client.completeCheckoutV2(v.checkoutId, v.paymentData),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_complete_checkout_v2");
       }
     },
   );

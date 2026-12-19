@@ -1,7 +1,7 @@
 /**
  * @cmsmcp/woocommerce — MCP server for WooCommerce stores
  *
- * Full coverage of WooCommerce REST API v3 with 69 tools.
+ * Full coverage of WooCommerce REST API v3 with HPOS, MCP beta, Block checkout, COGS, Multi-package shipping.
  */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -25,6 +25,11 @@ import { registerSettingsTools } from "./tools/settings.js";
 import { registerSystemTools } from "./tools/system.js";
 import { registerBatchTools } from "./tools/batch.js";
 import { registerWorkflowTools } from "./tools/workflows.js";
+import { registerHPOSTools } from "./tools/hpos.js";
+import { registerBlockCheckoutTools } from "./tools/block-checkout.js";
+import { registerCOGSTools } from "./tools/cogs.js";
+import { registerMultiPackageShippingTools } from "./tools/multi-package-shipping.js";
+import { registerMCPBetaTools } from "./tools/mcp-beta.js";
 
 const logger = createLogger("woocommerce");
 
@@ -34,12 +39,14 @@ async function main(): Promise<void> {
   const consumerSecret = requireEnv("WOOCOMMERCE_CONSUMER_SECRET");
 
   const client = new WooClient({ url, consumerKey, consumerSecret });
+  await client.initialize();
 
   const server = new McpServer({
     name: "@cmsmcp/woocommerce",
-    version: "0.1.0",
+    version: "1.0.0",
   });
 
+  // Core REST API (69 tools)
   registerProductTools(server, client);       // 10: products (5) + variations (5)
   registerOrderTools(server, client);          //  5: orders CRUD + delete
   registerOrderNoteTools(server, client);      //  4: order notes
@@ -58,9 +65,19 @@ async function main(): Promise<void> {
   registerBatchTools(server, client);          //  1: batch operations
   registerWorkflowTools(server, client);       //  3: store dashboard, create full product, process order
 
+  // New HPOS & Advanced Features
+  registerHPOSTools(server, client);              // HPOS status, sync, migration
+  registerBlockCheckoutTools(server, client);     // Block checkout config
+  registerCOGSTools(server, client);              // COGS management
+  registerMultiPackageShippingTools(server, client); // Multi-package shipping
+  registerMCPBetaTools(server, client);           // MCP beta integration
+
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  logger.info("WooCommerce MCP server running on stdio");
+  logger.info("WooCommerce MCP server running on stdio", {
+    version: "1.0.0",
+    features: ["hpos", "block_checkout", "cogs", "multi_package_shipping", "mcp_beta"],
+  });
 }
 
 main().catch((error) => {

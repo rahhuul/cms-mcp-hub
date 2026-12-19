@@ -12,8 +12,6 @@ const PaginationMixin = {
   per_page: z.number().min(1).max(100).default(25).describe("Items per page (max 100)"),
 };
 
-const IdSchema = (name: string) => z.object({ id: z.number().describe(`${name} ID`) });
-
 const ForceDeleteMixin = {
   force: z.boolean().default(false).describe("True to permanently delete (skip trash)"),
 };
@@ -432,3 +430,97 @@ export const ProcessOrderSchema = z.object({
   customer_note: z.string().optional().describe("Note to send to customer"),
   private_note: z.string().optional().describe("Internal/private note"),
 });
+
+// ════════════════════════════════════════════════════════════════════════
+// HPOS MANAGEMENT
+// ═══════════════════════════════════════════════════════════════════════
+
+export const GetHPOSStatusSchema = z.object({});
+
+export const SetHPOSSyncSchema = z.object({
+  enabled: z.boolean().describe("Enable or disable HPOS sync"),
+});
+
+export const RunHPOSMigrationSchema = z.object({});
+
+export const GetHPOSMigrationStatusSchema = z.object({
+  job_id: z.string().describe("Migration job ID"),
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// BLOCK CHECKOUT MANAGEMENT
+// ═══════════════════════════════════════════════════════════════════════
+
+export const GetBlockCheckoutConfigSchema = z.object({});
+
+export const UpdateBlockCheckoutConfigSchema = z.object({
+  enabled: z.boolean().optional().describe("Enable or disable block checkout"),
+  terms_and_conditions_page_id: z.number().optional().describe("Page ID for terms and conditions"),
+  privacy_policy_page_id: z.number().optional().describe("Page ID for privacy policy"),
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// COGS (COST OF GOODS SOLD)
+// ═══════════════════════════════════════════════════════════════════════
+
+export const GetProductCOGSSchema = z.object({
+  product_id: z.number().describe("Product ID"),
+});
+
+export const SetProductCOGSSchema = z.object({
+  product_id: z.number().describe("Product ID"),
+  cost: z.string().describe("Cost of goods sold (e.g., '15.00')"),
+  margin: z.number().optional().describe("Target margin percentage"),
+});
+
+export const GetCOGSReportSchema = z.object({
+  category: z.number().optional().describe("Filter by category ID"),
+  date_min: z.string().optional().describe("Start date (YYYY-MM-DD)"),
+  date_max: z.string().optional().describe("End date (YYYY-MM-DD)"),
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// MULTI-PACKAGE SHIPPING
+// ══════════════════════════════════════════════════════════════════════
+
+export const CreateMultiPackageShippingSchema = z.object({
+  order_id: z.number().describe("Order ID"),
+  packages: z.array(z.object({
+    package_id: z.string().describe("Unique package identifier"),
+    tracking_number: z.string().optional().describe("Tracking number"),
+    tracking_provider: z.string().optional().describe("Tracking provider (e.g., 'ups', 'fedex')"),
+    items: z.array(z.object({
+      item_id: z.number().describe("Order line item ID"),
+      quantity: z.number().min(1).describe("Quantity in this package"),
+    })).min(1).describe("Items in this package"),
+  })).min(1).describe("Packages to create"),
+});
+
+export const GetMultiPackageShippingSchema = z.object({
+  order_id: z.number().describe("Order ID"),
+});
+
+export const UpdateMultiPackageShippingSchema = z.object({
+  order_id: z.number().describe("Order ID"),
+  packages: z.array(z.object({
+    package_id: z.string().describe("Unique package identifier"),
+    tracking_number: z.string().optional().describe("Tracking number"),
+    tracking_provider: z.string().optional().describe("Tracking provider"),
+    items: z.array(z.object({
+      item_id: z.number().describe("Order line item ID"),
+      quantity: z.number().min(1).describe("Quantity in this package"),
+    })).min(1).describe("Items in this package"),
+  })).min(1).describe("Updated packages"),
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// MCP BETA INTEGRATION
+// ═══════════════════════════════════════════════════════════════════════
+
+export const GetMCPBetaStatusSchema = z.object({});
+
+export const SetMCPBetaEnabledSchema = z.object({
+  enabled: z.boolean().describe("Enable or disable MCP beta"),
+});
+
+export const ListMCPAbilitiesSchema = z.object({});

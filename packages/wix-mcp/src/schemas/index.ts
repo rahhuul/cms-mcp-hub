@@ -10,7 +10,7 @@ export const GetDataCollectionSchema = z.object({
   collectionId: z.string().min(1).describe("Data collection ID"),
 });
 
-// ═══ Data Items ═══════════════════════════════════════════════════════
+// ═══ Data Items ═════════════════════════════════════════════════════════
 export const QueryDataItemsSchema = z.object({
   collectionId: z.string().min(1).describe("Data collection ID"),
   filter: z.record(z.string(), z.unknown()).optional().describe("WQL filter object, e.g. {\"field\":{\"$eq\":\"value\"}}"),
@@ -49,7 +49,7 @@ export const BulkInsertDataItemsSchema = z.object({
   items: z.array(z.record(z.string(), z.unknown())).min(1).max(50).describe("Array of item data objects (max 50)"),
 });
 
-// ═══ Contacts ═════════════════════════════════════════════════════════
+// ═══ Contacts ════════════════════════════════════════════════════════
 export const ListContactsSchema = z.object({
   filter: z.record(z.string(), z.unknown()).optional().describe("WQL filter for contacts"),
   sort: z.array(z.object({
@@ -209,7 +209,7 @@ export const DeleteBlogPostSchema = z.object({
   postId: z.string().min(1).describe("Blog post ID to delete"),
 });
 
-// ═══ Bookings ═════════════════════════════════════════════════════════
+// ═══ Bookings ════════════════════════════════════════════════════════
 export const ListBookingServicesSchema = z.object({
   limit: z.number().min(1).max(100).default(25).describe("Items per page"),
   offset: z.number().min(0).default(0).describe("Pagination offset"),
@@ -226,3 +226,142 @@ export const ListBookingsSchema = z.object({
 
 // ═══ Site ═════════════════════════════════════════════════════════════
 export const GetSitePropertiesSchema = z.object({});
+
+// ═══ Data Items V2 Async Bulk Operations ════════════════════════════════════
+export const AsyncPatchDataItemsByFilterSchema = z.object({
+  collectionId: z.string().min(1).describe("Data collection ID"),
+  filter: z.record(z.string(), z.unknown()).describe("WQL filter object"),
+  data: z.record(z.string(), z.unknown()).describe("Data to patch"),
+});
+
+export const AsyncRemoveDataItemsByFilterSchema = z.object({
+  collectionId: z.string().min(1).describe("Data collection ID"),
+  filter: z.record(z.string(), z.unknown()).describe("WQL filter object"),
+});
+
+export const GetAsyncJobStatusSchema = z.object({
+  jobId: z.string().min(1).describe("Async job ID"),
+});
+
+export const BulkPublishDataItemsSchema = z.object({
+  collectionId: z.string().min(1).describe("Data collection ID"),
+  itemIds: z.array(z.string()).min(1).describe("Item IDs to publish"),
+});
+
+export const BulkUnpublishDataItemsSchema = z.object({
+  collectionId: z.string().min(1).describe("Data collection ID"),
+  itemIds: z.array(z.string()).min(1).describe("Item IDs to unpublish"),
+});
+
+export const BulkCreateDataItemDraftsSchema = z.object({
+  collectionId: z.string().min(1).describe("Data collection ID"),
+  itemIds: z.array(z.string()).min(1).describe("Item IDs to create drafts from"),
+});
+
+// ═══ Data Collections V2 Plugin Management ═══════════════════════════════════
+export const ListDataCollectionPluginsSchema = z.object({
+  collectionId: z.string().min(1).describe("Data collection ID"),
+});
+
+export const AddDataCollectionPluginSchema = z.object({
+  collectionId: z.string().min(1).describe("Data collection ID"),
+  pluginType: z.enum(["PUBLISH", "DRAFT_ITEMS", "MULTILINGUAL", "URLIZED", "CMS", "CATALOG"]).describe("Plugin type to add"),
+});
+
+export const RemoveDataCollectionPluginSchema = z.object({
+  collectionId: z.string().min(1).describe("Data collection ID"),
+  pluginId: z.string().min(1).describe("Plugin ID to remove"),
+});
+
+
+// ═══ Cart V2 (Unified Cart + Checkout) ═══════════════════════════════════════
+export const CreateCartV2Schema = z.object({
+  lineItems: z.array(z.object({
+    catalogReference: z.object({
+      catalogItemId: z.string(),
+      options: z.record(z.string(), z.unknown()).optional(),
+      quantity: z.number().min(1),
+    }),
+    price: z.object({
+      amount: z.string(),
+      currency: z.string().length(3),
+    }).optional(),
+  })).optional().describe("Initial line items"),
+  appliedDiscounts: z.array(z.object({
+    couponId: z.string(),
+    amount: z.string(),
+  })).optional(),
+  shippingInfo: z.object({
+    deliveryOption: z.string().optional(),
+    regionId: z.string().optional(),
+  }).optional(),
+  buyerInfo: z.object({
+    contactId: z.string().optional(),
+    email: z.string().email().optional(),
+  }).optional(),
+}).optional();
+
+export const GetCartV2Schema = z.object({
+  cartId: z.string().min(1).describe("Cart ID"),
+});
+
+export const UpdateCartV2Schema = z.object({
+  cartId: z.string().min(1).describe("Cart ID"),
+  lineItems: z.array(z.object({
+    catalogReference: z.object({
+      catalogItemId: z.string(),
+      options: z.record(z.string(), z.unknown()).optional(),
+      quantity: z.number().min(1),
+    }),
+  })).optional(),
+  appliedDiscounts: z.array(z.object({
+    couponId: z.string(),
+    amount: z.string(),
+  })).optional(),
+  shippingInfo: z.object({
+    deliveryOption: z.string().optional(),
+    regionId: z.string().optional(),
+  }).optional(),
+  buyerInfo: z.object({
+    contactId: z.string().optional(),
+    email: z.string().email().optional(),
+  }).optional(),
+});
+
+export const AddCartV2LineItemsSchema = z.object({
+  cartId: z.string().min(1).describe("Cart ID"),
+  lineItems: z.array(z.object({
+    catalogReference: z.object({
+      catalogItemId: z.string(),
+      options: z.record(z.string(), z.unknown()).optional(),
+      quantity: z.number().min(1),
+    }),
+  })).min(1).describe("Line items to add"),
+});
+
+export const RemoveCartV2LineItemsSchema = z.object({
+  cartId: z.string().min(1).describe("Cart ID"),
+  lineItemIds: z.array(z.string()).min(1).describe("Line item IDs to remove"),
+});
+
+export const CreateCheckoutV2Schema = z.object({
+  cartId: z.string().min(1).describe("Cart ID"),
+  shippingInfo: z.object({
+    deliveryOption: z.string().optional(),
+    regionId: z.string().optional(),
+  }).optional(),
+  buyerInfo: z.object({
+    contactId: z.string().optional(),
+    email: z.string().email().optional(),
+  }).optional(),
+});
+
+export const GetCheckoutV2Schema = z.object({
+  checkoutId: z.string().min(1).describe("Checkout ID"),
+});
+
+export const CompleteCheckoutV2Schema = z.object({
+  checkoutId: z.string().min(1).describe("Checkout ID"),
+  paymentData: z.record(z.string(), z.unknown()).describe("Payment information"),
+});
+

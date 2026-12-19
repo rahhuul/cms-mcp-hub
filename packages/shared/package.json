@@ -1,7 +1,7 @@
 {
   "name": "@cmsmcp/shared",
-  "version": "0.3.2",
-  "description": "Shared utilities for CMS MCP Hub — API client, error handling, pagination, rate limiting, logging",
+  "version": "0.4.0",
+  "description": "Shared utilities for CMS MCP Hub — API client, version detection, compatibility layers, feature flags, WebSocket/SSE transports, deprecation calendar",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -45,6 +45,12 @@
     "rate-limiting",
     "pagination",
     "error-handling",
+    "version-detection",
+    "compatibility-layer",
+    "feature-flags",
+    "websocket",
+    "sse",
+    "deprecation-calendar",
     "ai",
     "typescript"
   ]

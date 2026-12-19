@@ -10,6 +10,15 @@ import {
   UpdateDataItemSchema,
   RemoveDataItemSchema,
   BulkInsertDataItemsSchema,
+  AsyncPatchDataItemsByFilterSchema,
+  AsyncRemoveDataItemsByFilterSchema,
+  GetAsyncJobStatusSchema,
+  BulkPublishDataItemsSchema,
+  BulkUnpublishDataItemsSchema,
+  BulkCreateDataItemDraftsSchema,
+  ListDataCollectionPluginsSchema,
+  AddDataCollectionPluginSchema,
+  RemoveDataCollectionPluginSchema,
 } from "../schemas/index.js";
 
 export function registerDataTools(server: McpServer, client: WixClient): void {
@@ -165,6 +174,155 @@ export function registerDataTools(server: McpServer, client: WixClient): void {
         );
       } catch (e) {
         return mcpError(e, "wix_bulk_insert_data_items");
+      }
+    },
+  );
+
+  // ═══ Data Items V2 Async Bulk Operations ══════════════════════════════════════════════
+
+  server.tool(
+    "wix_async_patch_data_items_by_filter",
+    "Bulk patch (update) data items matching a WQL filter asynchronously. Returns a job ID to track progress.",
+    AsyncPatchDataItemsByFilterSchema.shape,
+    async (p) => {
+      try {
+        const v = AsyncPatchDataItemsByFilterSchema.parse(p);
+        return mcpSuccess(
+          await client.asyncPatchDataItemsByFilter(v.collectionId, v.filter, v.data),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_async_patch_data_items_by_filter");
+      }
+    },
+  );
+
+  server.tool(
+    "wix_async_remove_data_items_by_filter",
+    "Bulk remove data items matching a WQL filter asynchronously. Returns a job ID to track progress.",
+    AsyncRemoveDataItemsByFilterSchema.shape,
+    async (p) => {
+      try {
+        const v = AsyncRemoveDataItemsByFilterSchema.parse(p);
+        return mcpSuccess(
+          await client.asyncRemoveDataItemsByFilter(v.collectionId, v.filter),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_async_remove_data_items_by_filter");
+      }
+    },
+  );
+
+  server.tool(
+    "wix_get_async_job_status",
+    "Get the status of an async bulk operation job by job ID.",
+    GetAsyncJobStatusSchema.shape,
+    async (p) => {
+      try {
+        const v = GetAsyncJobStatusSchema.parse(p);
+        return mcpSuccess(
+          await client.getAsyncJobStatus(v.jobId),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_get_async_job_status");
+      }
+    },
+  );
+
+  // ═══ Bulk Publish/Unpublish Data Items ═════════════════════════════════════════════
+
+  server.tool(
+    "wix_bulk_publish_data_items",
+    "Bulk publish draft data items by their IDs.",
+    BulkPublishDataItemsSchema.shape,
+    async (p) => {
+      try {
+        const v = BulkPublishDataItemsSchema.parse(p);
+        return mcpSuccess(
+          await client.bulkPublishDataItems(v.collectionId, v.itemIds),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_bulk_publish_data_items");
+      }
+    },
+  );
+
+  server.tool(
+    "wix_bulk_unpublish_data_items",
+    "Bulk unpublish (move to draft) data items by their IDs.",
+    BulkUnpublishDataItemsSchema.shape,
+    async (p) => {
+      try {
+        const v = BulkUnpublishDataItemsSchema.parse(p);
+        return mcpSuccess(
+          await client.bulkUnpublishDataItems(v.collectionId, v.itemIds),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_bulk_unpublish_data_items");
+      }
+    },
+  );
+
+  server.tool(
+    "wix_bulk_create_data_item_drafts",
+    "Bulk create draft copies of published items by their IDs.",
+    BulkCreateDataItemDraftsSchema.shape,
+    async (p) => {
+      try {
+        const v = BulkCreateDataItemDraftsSchema.parse(p);
+        return mcpSuccess(
+          await client.bulkCreateDataItemDrafts(v.collectionId, v.itemIds),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_bulk_create_data_item_drafts");
+      }
+    },
+  );
+
+  // ═══ Data Collections V2 Plugin Management ═══════════════════════════════════
+
+  server.tool(
+    "wix_list_data_collection_plugins",
+    "List plugins on a data collection.",
+    ListDataCollectionPluginsSchema.shape,
+    async (p) => {
+      try {
+        const v = ListDataCollectionPluginsSchema.parse(p);
+        return mcpSuccess(
+          await client.listDataCollectionPlugins(v.collectionId),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_list_data_collection_plugins");
+      }
+    },
+  );
+
+  server.tool(
+    "wix_add_data_collection_plugin",
+    "Add a plugin to a data collection (PUBLISH, DRAFT_ITEMS, MULTILINGUAL, URLIZED, CMS, CATALOG).",
+    AddDataCollectionPluginSchema.shape,
+    async (p) => {
+      try {
+        const v = AddDataCollectionPluginSchema.parse(p);
+        return mcpSuccess(
+          await client.addDataCollectionPlugin(v.collectionId, v.pluginType),
+        );
+      } catch (e) {
+        return mcpError(e, "wix_add_data_collection_plugin");
+      }
+    },
+  );
+
+  server.tool(
+    "wix_remove_data_collection_plugin",
+    "Remove a plugin from a data collection.",
+    RemoveDataCollectionPluginSchema.shape,
+    async (p) => {
+      try {
+        const v = RemoveDataCollectionPluginSchema.parse(p);
+        await client.removeDataCollectionPlugin(v.collectionId, v.pluginId);
+        return mcpSuccess({ message: "Plugin removed" });
+      } catch (e) {
+        return mcpError(e, "wix_remove_data_collection_plugin");
       }
     },
   );
