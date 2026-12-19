@@ -1,51 +1,183 @@
 import { describe, it, expect } from "vitest";
-import { ListProductsSchema, CreateProductSchema, UpdateProductSchema, CreateVariantSchema, CreateProductImageSchema, ListOrdersSchema, CreateOrderSchema, CancelOrderSchema, CreateDraftOrderSchema, CompleteDraftOrderSchema, CreateTransactionSchema, CreateRefundSchema, CreateFulfillmentSchema, ListCustomersSchema, SearchCustomersSchema, CreateCustomerSchema, CreateCustomerAddressSchema, AdjustInventorySchema, SetInventorySchema, CreatePageSchema, CreateBlogSchema, CreateArticleSchema, CreateRedirectSchema, ListAssetsSchema, GetAssetSchema, CreateOrUpdateAssetSchema, CreatePriceRuleSchema, CreateDiscountCodeSchema, CreateGiftCardSchema, CreateMetafieldSchema, CreateWebhookSchema, CreateSmartCollectionSchema, CreateCollectSchema } from "../schemas/index.js";
+import {
+  ListProductsSchema,
+  GetProductSchema,
+  CreateProductSchema,
+  UpdateProductSchema,
+  DeleteProductSchema,
+  ListVariantsSchema,
+  CreateVariantSchema,
+  ListImagesSchema,
+  ListCollectionsSchema,
+  CreateCollectionSchema,
+  ListSmartCollectionsSchema,
+  ListCustomersSchema,
+  CreateCustomerSchema,
+  ListOrdersSchema,
+  ListInventoryLevelsSchema,
+  ListLocationsSchema,
+  ListWebhooksSchema,
+  CreateWebhookSchema,
+  GetShopSchema,
+  GenericRequestSchema,
+} from "../schemas/index.js";
 
 describe("Product schemas", () => {
-  it("ListProducts defaults", () => { expect(ListProductsSchema.parse({}).limit).toBe(50); });
-  it("CreateProduct defaults to draft", () => { expect(CreateProductSchema.parse({ title: "T" }).status).toBe("draft"); });
-  it("UpdateProduct requires id", () => { expect(UpdateProductSchema.parse({ id: 1, title: "New" }).title).toBe("New"); });
-  it("CreateVariant requires product_id", () => { expect(CreateVariantSchema.parse({ product_id: 1, price: "10" }).price).toBe("10"); });
-  it("CreateProductImage accepts src", () => { expect(CreateProductImageSchema.parse({ product_id: 1, src: "https://img.com/a.jpg" }).src).toBe("https://img.com/a.jpg"); });
+  it("ListProductsSchema applies defaults", () => {
+    const result = ListProductsSchema.parse({});
+    expect(result.limit).toBe(50);
+    expect(result.status).toBeUndefined();
+  });
+
+  it("GetProductSchema requires product_id", () => {
+    const result = GetProductSchema.parse({ product_id: 123 });
+    expect(result.product_id).toBe(123);
+  });
+
+  it("CreateProductSchema validates required fields", () => {
+    const result = CreateProductSchema.parse({
+      title: "Test Product",
+      body_html: "<p>Description</p>",
+      vendor: "Test Vendor",
+      product_type: "Test Type",
+    });
+    expect(result.title).toBe("Test Product");
+    expect(result.vendor).toBe("Test Vendor");
+  });
+
+  it("UpdateProductSchema requires product_id", () => {
+    const result = UpdateProductSchema.parse({ product_id: 123 });
+    expect(result.product_id).toBe(123);
+  });
+
+  it("DeleteProductSchema requires product_id", () => {
+    const result = DeleteProductSchema.parse({ product_id: 123 });
+    expect(result.product_id).toBe(123);
+  });
 });
 
-describe("Order schemas", () => {
-  it("ListOrders accepts status", () => { expect(ListOrdersSchema.parse({ status: "open" }).status).toBe("open"); });
-  it("CreateOrder requires line_items", () => { const r = CreateOrderSchema.parse({ line_items: [{ variant_id: 1, quantity: 2 }] }); expect(r.line_items).toHaveLength(1); });
-  it("CancelOrder accepts reason", () => { expect(CancelOrderSchema.parse({ id: 1, reason: "fraud" }).reason).toBe("fraud"); });
-  it("CreateDraftOrder works", () => { expect(CreateDraftOrderSchema.parse({ line_items: [{ title: "Custom", quantity: 1, price: "5.00" }] }).line_items).toHaveLength(1); });
-  it("CompleteDraftOrder works", () => { expect(CompleteDraftOrderSchema.parse({ id: 1 }).id).toBe(1); });
-  it("CreateTransaction requires kind", () => { expect(CreateTransactionSchema.parse({ order_id: 1, kind: "capture" }).kind).toBe("capture"); });
-  it("CreateRefund works", () => { expect(CreateRefundSchema.parse({ order_id: 1, note: "Damaged" }).note).toBe("Damaged"); });
-  it("CreateFulfillment works", () => { expect(CreateFulfillmentSchema.parse({ order_id: 1, tracking_number: "123" }).tracking_number).toBe("123"); });
+describe("Variant schemas", () => {
+  it("ListVariantsSchema requires product_id", () => {
+    const result = ListVariantsSchema.parse({ product_id: 123 });
+    expect(result.product_id).toBe(123);
+  });
+
+  it("CreateVariantSchema validates product_id", () => {
+    const result = CreateVariantSchema.parse({
+      product_id: 123,
+      price: "29.99",
+      sku: "TEST-001",
+    });
+    expect(result.product_id).toBe(123);
+  });
+});
+
+describe("Image schemas", () => {
+  it("ListImagesSchema requires product_id", () => {
+    const result = ListImagesSchema.parse({ product_id: 123 });
+    expect(result.product_id).toBe(123);
+  });
+});
+
+describe("Collection schemas", () => {
+  it("ListCollectionsSchema applies defaults", () => {
+    const result = ListCollectionsSchema.parse({});
+    expect(result.limit).toBe(50);
+  });
+
+  it("CreateCollectionSchema validates required fields", () => {
+    const result = CreateCollectionSchema.parse({
+      title: "Test Collection",
+      body_html: "<p>Description</p>",
+    });
+    expect(result.title).toBe("Test Collection");
+  });
+});
+
+describe("Smart Collection schemas", () => {
+  it("ListSmartCollectionsSchema applies defaults", () => {
+    const result = ListSmartCollectionsSchema.parse({});
+    expect(result.limit).toBe(50);
+  });
 });
 
 describe("Customer schemas", () => {
-  it("SearchCustomers requires query", () => { expect(SearchCustomersSchema.parse({ query: "john" }).query).toBe("john"); });
-  it("CreateCustomer works", () => { expect(CreateCustomerSchema.parse({ email: "j@e.com", first_name: "John" }).first_name).toBe("John"); });
-  it("CreateAddress works", () => { expect(CreateCustomerAddressSchema.parse({ customer_id: 1, city: "NYC" }).city).toBe("NYC"); });
+  it("ListCustomersSchema applies defaults", () => {
+    const result = ListCustomersSchema.parse({});
+    expect(result.limit).toBe(50);
+  });
+
+  it("CreateCustomerSchema validates email", () => {
+    const result = CreateCustomerSchema.parse({
+      email: "test@example.com",
+      first_name: "John",
+      last_name: "Doe",
+    });
+    expect(result.email).toBe("test@example.com");
+  });
+});
+
+describe("Order schemas", () => {
+  it("ListOrdersSchema applies defaults", () => {
+    const result = ListOrdersSchema.parse({});
+    expect(result.limit).toBe(50);
+  });
 });
 
 describe("Inventory schemas", () => {
-  it("AdjustInventory works", () => { expect(AdjustInventorySchema.parse({ inventory_item_id: 1, location_id: 1, available_adjustment: -5 }).available_adjustment).toBe(-5); });
-  it("SetInventory works", () => { expect(SetInventorySchema.parse({ inventory_item_id: 1, location_id: 1, available: 100 }).available).toBe(100); });
+  it("ListInventoryLevelsSchema accepts optional params", () => {
+    const result = ListInventoryLevelsSchema.parse({
+      location_id: 1,
+      inventory_item_ids: "123,456",
+    });
+    expect(result.location_id).toBe(1);
+  });
 });
 
-describe("Content schemas", () => {
-  it("CreatePage requires title", () => { expect(CreatePageSchema.parse({ title: "About" }).title).toBe("About"); });
-  it("CreateBlog works", () => { expect(CreateBlogSchema.parse({ title: "News" }).title).toBe("News"); });
-  it("CreateArticle requires blog_id", () => { expect(CreateArticleSchema.parse({ blog_id: 1, title: "Post" }).blog_id).toBe(1); });
-  it("CreateRedirect requires path+target", () => { const r = CreateRedirectSchema.parse({ path: "/old", target: "/new" }); expect(r.path).toBe("/old"); });
+describe("Location schemas", () => {
+  it("ListLocationsSchema accepts empty object", () => {
+    const result = ListLocationsSchema.parse({});
+    expect(result).toEqual({});
+  });
 });
 
-describe("Store schemas", () => {
-  it("GetAsset requires theme_id+key", () => { expect(GetAssetSchema.parse({ theme_id: 1, key: "templates/index.json" }).key).toBe("templates/index.json"); });
-  it("CreateOrUpdateAsset works", () => { expect(CreateOrUpdateAssetSchema.parse({ theme_id: 1, key: "a.js", value: "code" }).value).toBe("code"); });
-  it("CreatePriceRule validates", () => { const r = CreatePriceRuleSchema.parse({ title: "10off", target_type: "line_item", target_selection: "all", allocation_method: "across", value_type: "percentage", value: "-10.0" }); expect(r.value).toBe("-10.0"); });
-  it("CreateDiscountCode requires code", () => { expect(CreateDiscountCodeSchema.parse({ price_rule_id: 1, code: "SAVE" }).code).toBe("SAVE"); });
-  it("CreateGiftCard requires value", () => { expect(CreateGiftCardSchema.parse({ initial_value: "50.00" }).initial_value).toBe("50.00"); });
-  it("CreateMetafield validates", () => { const r = CreateMetafieldSchema.parse({ resource: "products", resource_id: 1, namespace: "custom", key: "color", value: "red", type: "single_line_text_field" }); expect(r.key).toBe("color"); });
-  it("CreateWebhook validates", () => { expect(CreateWebhookSchema.parse({ topic: "orders/create", address: "https://example.com/hook" }).topic).toBe("orders/create"); });
-  it("SmartCollection requires rules", () => { const r = CreateSmartCollectionSchema.parse({ title: "Sale", rules: [{ column: "tag", relation: "equals", condition: "sale" }] }); expect(r.rules).toHaveLength(1); });
-  it("CreateCollect works", () => { expect(CreateCollectSchema.parse({ product_id: 1, collection_id: 2 }).collection_id).toBe(2); });
+describe("Webhook schemas", () => {
+  it("ListWebhooksSchema accepts empty object", () => {
+    const result = ListWebhooksSchema.parse({});
+    expect(result).toEqual({});
+  });
+
+  it("CreateWebhookSchema validates required fields", () => {
+    const result = CreateWebhookSchema.parse({
+      address: "https://example.com/webhook",
+      topic: "orders/create",
+    });
+    expect(result.address).toBe("https://example.com/webhook");
+    expect(result.topic).toBe("orders/create");
+    expect(result.format).toBe("json");
+  });
+});
+
+describe("Shop schemas", () => {
+  it("GetShopSchema accepts empty object", () => {
+    const result = GetShopSchema.parse({});
+    expect(result).toEqual({});
+  });
+});
+
+describe("Generic request schema", () => {
+  it("GenericRequestSchema requires path", () => {
+    const result = GenericRequestSchema.parse({ path: "products.json" });
+    expect(result.path).toBe("products.json");
+    expect(result.method).toBe("GET");
+  });
+
+  it("GenericRequestSchema accepts all methods", () => {
+    const result = GenericRequestSchema.parse({
+      path: "products.json",
+      method: "POST",
+      data: { product: { title: "Test" } },
+    });
+    expect(result.method).toBe("POST");
+  });
 });

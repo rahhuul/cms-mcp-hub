@@ -1,30 +1,241 @@
+/**
+ * Product tools (12): list, get, create, update, delete, variants, images
+ */
+
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { mcpError, mcpSuccess } from "@cmsmcp/shared";
 import type { ShopifyClient } from "../api/client.js";
-import { ListProductsSchema, GetProductSchema, CountProductsSchema, CreateProductSchema, UpdateProductSchema, DeleteProductSchema, ListVariantsSchema, GetVariantSchema, CountVariantsSchema, CreateVariantSchema, UpdateVariantSchema, DeleteVariantSchema, ListProductImagesSchema, GetProductImageSchema, CountProductImagesSchema, CreateProductImageSchema, UpdateProductImageSchema, DeleteProductImageSchema } from "../schemas/index.js";
+import {
+  ListProductsSchema,
+  GetProductSchema,
+  CreateProductSchema,
+  UpdateProductSchema,
+  DeleteProductSchema,
+  ListVariantsSchema,
+  GetVariantSchema,
+  CreateVariantSchema,
+  UpdateVariantSchema,
+  DeleteVariantSchema,
+  ListImagesSchema,
+  CreateImageSchema,
+  DeleteImageSchema,
+} from "../schemas/index.js";
 
 export function registerProductTools(server: McpServer, client: ShopifyClient): void {
-  // Products
-  server.tool("shopify_list_products", "List Shopify products with filters (type, vendor, status, collection).", ListProductsSchema.shape, async (p) => { try { const v = ListProductsSchema.parse(p); return mcpSuccess(await client.list("products", v as Record<string, string | number | boolean | undefined>)); } catch(e) { return mcpError(e, "shopify_list_products"); } });
-  server.tool("shopify_get_product", "Get a product with all variants and images.", GetProductSchema.shape, async (p) => { try { return mcpSuccess(await client.get(`products/${GetProductSchema.parse(p).id}`)); } catch(e) { return mcpError(e, "shopify_get_product"); } });
-  server.tool("shopify_count_products", "Count products matching filters.", CountProductsSchema.shape, async (p) => { try { return mcpSuccess(await client.get("products/count", CountProductsSchema.parse(p) as Record<string, string | number | boolean | undefined>)); } catch(e) { return mcpError(e, "shopify_count_products"); } });
-  server.tool("shopify_create_product", "Create a new Shopify product with variants and images.", CreateProductSchema.shape, async (p) => { try { const v = CreateProductSchema.parse(p); const r = await client.post<Record<string, unknown>>("products", { product: v }); return mcpSuccess(r); } catch(e) { return mcpError(e, "shopify_create_product"); } });
-  server.tool("shopify_update_product", "Update a product's title, description, tags, status, etc.", UpdateProductSchema.shape, async (p) => { try { const { id, ...d } = UpdateProductSchema.parse(p); return mcpSuccess(await client.put(`products/${id}`, { product: d })); } catch(e) { return mcpError(e, "shopify_update_product"); } });
-  server.tool("shopify_delete_product", "Delete a product.", DeleteProductSchema.shape, async (p) => { try { await client.del(`products/${DeleteProductSchema.parse(p).id}`); return mcpSuccess({ message: "Product deleted" }); } catch(e) { return mcpError(e, "shopify_delete_product"); } });
+  // ─── 1. shopify_list_products ─────────────────────────────────────
+  server.tool(
+    "shopify_list_products",
+    "List products with filtering, pagination, and field selection. Supports filtering by status, vendor, product type, and collection.",
+    ListProductsSchema.shape,
+    async (params) => {
+      try {
+        const validated = ListProductsSchema.parse(params);
+        const result = await client.listProducts(validated);
+        return mcpSuccess(result);
+      } catch (error) {
+        return mcpError(error, "shopify_list_products");
+      }
+    },
+  );
 
-  // Variants
-  server.tool("shopify_list_variants", "List variants of a product.", ListVariantsSchema.shape, async (p) => { try { const { product_id, ...q } = ListVariantsSchema.parse(p); return mcpSuccess(await client.list(`products/${product_id}/variants`, q as Record<string, string | number | boolean | undefined>)); } catch(e) { return mcpError(e, "shopify_list_variants"); } });
-  server.tool("shopify_get_variant", "Get a specific variant.", GetVariantSchema.shape, async (p) => { try { return mcpSuccess(await client.get(`variants/${GetVariantSchema.parse(p).variant_id}`)); } catch(e) { return mcpError(e, "shopify_get_variant"); } });
-  server.tool("shopify_count_variants", "Count variants of a product.", CountVariantsSchema.shape, async (p) => { try { return mcpSuccess(await client.get(`products/${CountVariantsSchema.parse(p).product_id}/variants/count`)); } catch(e) { return mcpError(e, "shopify_count_variants"); } });
-  server.tool("shopify_create_variant", "Create a product variant with price, SKU, options.", CreateVariantSchema.shape, async (p) => { try { const { product_id, ...d } = CreateVariantSchema.parse(p); return mcpSuccess(await client.post(`products/${product_id}/variants`, { variant: d })); } catch(e) { return mcpError(e, "shopify_create_variant"); } });
-  server.tool("shopify_update_variant", "Update a variant's price, SKU, inventory, etc.", UpdateVariantSchema.shape, async (p) => { try { const { variant_id, ...d } = UpdateVariantSchema.parse(p); return mcpSuccess(await client.put(`variants/${variant_id}`, { variant: d })); } catch(e) { return mcpError(e, "shopify_update_variant"); } });
-  server.tool("shopify_delete_variant", "Delete a product variant.", DeleteVariantSchema.shape, async (p) => { try { const { product_id, variant_id } = DeleteVariantSchema.parse(p); await client.del(`products/${product_id}/variants/${variant_id}`); return mcpSuccess({ message: "Variant deleted" }); } catch(e) { return mcpError(e, "shopify_delete_variant"); } });
+  // ─── 2. shopify_get_product ───────────────────────────────────────
+  server.tool(
+    "shopify_get_product",
+    "Get a single product by ID with optional field selection.",
+    GetProductSchema.shape,
+    async (params) => {
+      try {
+        const { product_id, fields } = GetProductSchema.parse(params);
+        const product = await client.getProduct(product_id, fields);
+        return mcpSuccess(product);
+      } catch (error) {
+        return mcpError(error, "shopify_get_product");
+      }
+    },
+  );
 
-  // Images
-  server.tool("shopify_list_product_images", "List images for a product.", ListProductImagesSchema.shape, async (p) => { try { return mcpSuccess(await client.get(`products/${ListProductImagesSchema.parse(p).product_id}/images`)); } catch(e) { return mcpError(e, "shopify_list_product_images"); } });
-  server.tool("shopify_get_product_image", "Get a specific product image.", GetProductImageSchema.shape, async (p) => { try { const { product_id, image_id } = GetProductImageSchema.parse(p); return mcpSuccess(await client.get(`products/${product_id}/images/${image_id}`)); } catch(e) { return mcpError(e, "shopify_get_product_image"); } });
-  server.tool("shopify_count_product_images", "Count images for a product.", CountProductImagesSchema.shape, async (p) => { try { return mcpSuccess(await client.get(`products/${CountProductImagesSchema.parse(p).product_id}/images/count`)); } catch(e) { return mcpError(e, "shopify_count_product_images"); } });
-  server.tool("shopify_create_product_image", "Add an image to a product from URL or base64.", CreateProductImageSchema.shape, async (p) => { try { const { product_id, ...d } = CreateProductImageSchema.parse(p); return mcpSuccess(await client.post(`products/${product_id}/images`, { image: d })); } catch(e) { return mcpError(e, "shopify_create_product_image"); } });
-  server.tool("shopify_update_product_image", "Update image alt text, position, or variant associations.", UpdateProductImageSchema.shape, async (p) => { try { const { product_id, image_id, ...d } = UpdateProductImageSchema.parse(p); return mcpSuccess(await client.put(`products/${product_id}/images/${image_id}`, { image: d })); } catch(e) { return mcpError(e, "shopify_update_product_image"); } });
-  server.tool("shopify_delete_product_image", "Delete a product image.", DeleteProductImageSchema.shape, async (p) => { try { const { product_id, image_id } = DeleteProductImageSchema.parse(p); await client.del(`products/${product_id}/images/${image_id}`); return mcpSuccess({ message: "Image deleted" }); } catch(e) { return mcpError(e, "shopify_delete_product_image"); } });
+  // ─── 3. shopify_create_product ────────────────────────────────────
+  server.tool(
+    "shopify_create_product",
+    "Create a new product with variants, options, and images. Returns the created product.",
+    CreateProductSchema.shape,
+    async (params) => {
+      try {
+        const validated = CreateProductSchema.parse(params);
+        const product = await client.createProduct(validated);
+        return mcpSuccess({
+          ...product,
+          message: `Product '${product.title}' created`,
+        });
+      } catch (error) {
+        return mcpError(error, "shopify_create_product");
+      }
+    },
+  );
+
+  // ─── 4. shopify_update_product ────────────────────────────────────
+  server.tool(
+    "shopify_update_product",
+    "Update an existing product. Supports partial updates including variants, options, and images.",
+    UpdateProductSchema.shape,
+    async (params) => {
+      try {
+        const validated = UpdateProductSchema.parse(params);
+        const { product_id, ...data } = validated;
+        const product = await client.updateProduct(product_id, data);
+        return mcpSuccess({
+          ...product,
+          message: `Product ${product_id} updated`,
+        });
+      } catch (error) {
+        return mcpError(error, "shopify_update_product");
+      }
+    },
+  );
+
+  // ─── 5. shopify_delete_product ────────────────────────────────────
+  server.tool(
+    "shopify_delete_product",
+    "Delete a product by ID. This action is irreversible.",
+    DeleteProductSchema.shape,
+    async (params) => {
+      try {
+        const { product_id } = DeleteProductSchema.parse(params);
+        await client.deleteProduct(product_id);
+        return mcpSuccess({ message: `Product ${product_id} deleted` });
+      } catch (error) {
+        return mcpError(error, "shopify_delete_product");
+      }
+    },
+  );
+
+  // ─── 6. shopify_list_variants ─────────────────────────────────────
+  server.tool(
+    "shopify_list_variants",
+    "List all variants for a specific product.",
+    ListVariantsSchema.shape,
+    async (params) => {
+      try {
+        const { product_id } = ListVariantsSchema.parse(params);
+        const result = await client.listVariants(product_id);
+        return mcpSuccess(result);
+      } catch (error) {
+        return mcpError(error, "shopify_list_variants");
+      }
+    },
+  );
+
+  // ─── 7. shopify_get_variant ───────────────────────────────────────
+  server.tool(
+    "shopify_get_variant",
+    "Get a specific product variant by ID.",
+    GetVariantSchema.shape,
+    async (params) => {
+      try {
+        const { product_id, variant_id } = GetVariantSchema.parse(params);
+        const variant = await client.getVariant(product_id, variant_id);
+        return mcpSuccess(variant);
+      } catch (error) {
+        return mcpError(error, "shopify_get_variant");
+      }
+    },
+  );
+
+  // ─── 8. shopify_create_variant ────────────────────────────────────
+  server.tool(
+    "shopify_create_variant",
+    "Create a new variant for a product.",
+    CreateVariantSchema.shape,
+    async (params) => {
+      try {
+        const validated = CreateVariantSchema.parse(params);
+        const { product_id, ...data } = validated;
+        const variant = await client.createVariant(product_id, data);
+        return mcpSuccess({
+          ...variant,
+          message: `Variant created for product ${product_id}`,
+        });
+      } catch (error) {
+        return mcpError(error, "shopify_create_variant");
+      }
+    },
+  );
+
+  // ─── 9. shopify_update_variant ────────────────────────────────────
+  server.tool(
+    "shopify_update_variant",
+    "Update an existing product variant.",
+    UpdateVariantSchema.shape,
+    async (params) => {
+      try {
+        const validated = UpdateVariantSchema.parse(params);
+        const { product_id, variant_id, ...data } = validated;
+        const variant = await client.updateVariant(product_id, variant_id, data);
+        return mcpSuccess({
+          ...variant,
+          message: `Variant ${variant_id} updated`,
+        });
+      } catch (error) {
+        return mcpError(error, "shopify_update_variant");
+      }
+    },
+  );
+
+  // ─── 10. shopify_delete_variant ───────────────────────────────────
+  server.tool(
+    "shopify_delete_variant",
+    "Delete a product variant by ID.",
+    DeleteVariantSchema.shape,
+    async (params) => {
+      try {
+        const { product_id, variant_id } = DeleteVariantSchema.parse(params);
+        await client.deleteVariant(product_id, variant_id);
+        return mcpSuccess({ message: `Variant ${variant_id} deleted` });
+      } catch (error) {
+        return mcpError(error, "shopify_delete_variant");
+      }
+    },
+  );
+
+  // ─── 11. shopify_list_images ──────────────────────────────────────
+  server.tool(
+    "shopify_list_images",
+    "List all images for a specific product.",
+    ListImagesSchema.shape,
+    async (params) => {
+      try {
+        const { product_id } = ListImagesSchema.parse(params);
+        const result = await client.listImages(product_id);
+        return mcpSuccess(result);
+      } catch (error) {
+        return mcpError(error, "shopify_list_images");
+      }
+    },
+  );
+
+  // ─── 12. shopify_create_image ─────────────────────────────────────
+  server.tool("shopify_create_image", "Add an image to a product.", CreateImageSchema.shape, async (params) => {
+    try {
+      const validated = CreateImageSchema.parse(params);
+      const { product_id, ...data } = validated;
+      const image = await client.createImage(product_id, data);
+      return mcpSuccess({
+        ...image,
+        message: `Image added to product ${product_id}`,
+      });
+    } catch (error) {
+      return mcpError(error, "shopify_create_image");
+    }
+  });
+
+  // ─── 13. shopify_delete_image ─────────────────────────────────────
+  server.tool("shopify_delete_image", "Delete a product image by ID.", DeleteImageSchema.shape, async (params) => {
+    try {
+      const { product_id, image_id } = DeleteImageSchema.parse(params);
+      await client.deleteImage(product_id, image_id);
+      return mcpSuccess({ message: `Image ${image_id} deleted` });
+    } catch (error) {
+      return mcpError(error, "shopify_delete_image");
+    }
+  });
 }

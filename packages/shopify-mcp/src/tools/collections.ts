@@ -1,23 +1,161 @@
+/**
+ * Collection tools (6): custom collections CRUD, smart collections list
+ */
+
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { mcpError, mcpSuccess } from "@cmsmcp/shared";
 import type { ShopifyClient } from "../api/client.js";
-import { ListCustomCollectionsSchema, GetCustomCollectionSchema, CreateCustomCollectionSchema, UpdateCustomCollectionSchema, DeleteCustomCollectionSchema, ListSmartCollectionsSchema, GetSmartCollectionSchema, CreateSmartCollectionSchema, UpdateSmartCollectionSchema, DeleteSmartCollectionSchema, ListCollectsSchema, CreateCollectSchema, DeleteCollectSchema } from "../schemas/index.js";
+import {
+  ListCollectionsSchema,
+  GetCollectionSchema,
+  CreateCollectionSchema,
+  UpdateCollectionSchema,
+  DeleteCollectionSchema,
+  ListSmartCollectionsSchema,
+  CreateSmartCollectionSchema,
+  UpdateSmartCollectionSchema,
+} from "../schemas/index.js";
 
 export function registerCollectionTools(server: McpServer, client: ShopifyClient): void {
-  // Custom Collections
-  server.tool("shopify_list_custom_collections", "List custom (manual) collections.", ListCustomCollectionsSchema.shape, async (p) => { try { return mcpSuccess(await client.list("custom_collections", ListCustomCollectionsSchema.parse(p) as Record<string, string | number | boolean | undefined>)); } catch(e) { return mcpError(e, "shopify_list_custom_collections"); } });
-  server.tool("shopify_get_custom_collection", "Get a custom collection.", GetCustomCollectionSchema.shape, async (p) => { try { return mcpSuccess(await client.get(`custom_collections/${GetCustomCollectionSchema.parse(p).id}`)); } catch(e) { return mcpError(e, "shopify_get_custom_collection"); } });
-  server.tool("shopify_create_custom_collection", "Create a manual collection.", CreateCustomCollectionSchema.shape, async (p) => { try { return mcpSuccess(await client.post("custom_collections", { custom_collection: CreateCustomCollectionSchema.parse(p) })); } catch(e) { return mcpError(e, "shopify_create_custom_collection"); } });
-  server.tool("shopify_update_custom_collection", "Update a custom collection.", UpdateCustomCollectionSchema.shape, async (p) => { try { const { id, ...d } = UpdateCustomCollectionSchema.parse(p); return mcpSuccess(await client.put(`custom_collections/${id}`, { custom_collection: d })); } catch(e) { return mcpError(e, "shopify_update_custom_collection"); } });
-  server.tool("shopify_delete_custom_collection", "Delete a custom collection.", DeleteCustomCollectionSchema.shape, async (p) => { try { await client.del(`custom_collections/${DeleteCustomCollectionSchema.parse(p).id}`); return mcpSuccess({ message: "Collection deleted" }); } catch(e) { return mcpError(e, "shopify_delete_custom_collection"); } });
-  // Smart Collections
-  server.tool("shopify_list_smart_collections", "List smart (automated) collections.", ListSmartCollectionsSchema.shape, async (p) => { try { return mcpSuccess(await client.list("smart_collections", ListSmartCollectionsSchema.parse(p) as Record<string, string | number | boolean | undefined>)); } catch(e) { return mcpError(e, "shopify_list_smart_collections"); } });
-  server.tool("shopify_get_smart_collection", "Get a smart collection with rules.", GetSmartCollectionSchema.shape, async (p) => { try { return mcpSuccess(await client.get(`smart_collections/${GetSmartCollectionSchema.parse(p).id}`)); } catch(e) { return mcpError(e, "shopify_get_smart_collection"); } });
-  server.tool("shopify_create_smart_collection", "Create an automated collection with rules.", CreateSmartCollectionSchema.shape, async (p) => { try { return mcpSuccess(await client.post("smart_collections", { smart_collection: CreateSmartCollectionSchema.parse(p) })); } catch(e) { return mcpError(e, "shopify_create_smart_collection"); } });
-  server.tool("shopify_update_smart_collection", "Update a smart collection or its rules.", UpdateSmartCollectionSchema.shape, async (p) => { try { const { id, ...d } = UpdateSmartCollectionSchema.parse(p); return mcpSuccess(await client.put(`smart_collections/${id}`, { smart_collection: d })); } catch(e) { return mcpError(e, "shopify_update_smart_collection"); } });
-  server.tool("shopify_delete_smart_collection", "Delete a smart collection.", DeleteSmartCollectionSchema.shape, async (p) => { try { await client.del(`smart_collections/${DeleteSmartCollectionSchema.parse(p).id}`); return mcpSuccess({ message: "Smart collection deleted" }); } catch(e) { return mcpError(e, "shopify_delete_smart_collection"); } });
-  // Collects
-  server.tool("shopify_list_collects", "List product-collection relationships.", ListCollectsSchema.shape, async (p) => { try { return mcpSuccess(await client.list("collects", ListCollectsSchema.parse(p) as Record<string, string | number | boolean | undefined>)); } catch(e) { return mcpError(e, "shopify_list_collects"); } });
-  server.tool("shopify_create_collect", "Add a product to a collection.", CreateCollectSchema.shape, async (p) => { try { return mcpSuccess(await client.post("collects", { collect: CreateCollectSchema.parse(p) })); } catch(e) { return mcpError(e, "shopify_create_collect"); } });
-  server.tool("shopify_delete_collect", "Remove a product from a collection.", DeleteCollectSchema.shape, async (p) => { try { await client.del(`collects/${DeleteCollectSchema.parse(p).id}`); return mcpSuccess({ message: "Collect deleted" }); } catch(e) { return mcpError(e, "shopify_delete_collect"); } });
+  // ─── 1. shopify_list_collections ──────────────────────────────────
+  server.tool(
+    "shopify_list_collections",
+    "List custom collections with pagination and field selection.",
+    ListCollectionsSchema.shape,
+    async (params) => {
+      try {
+        const validated = ListCollectionsSchema.parse(params);
+        const result = await client.listCollections(validated);
+        return mcpSuccess(result);
+      } catch (error) {
+        return mcpError(error, "shopify_list_collections");
+      }
+    },
+  );
+
+  // ─── 2. shopify_get_collection ────────────────────────────────────
+  server.tool(
+    "shopify_get_collection",
+    "Get a specific custom collection by ID.",
+    GetCollectionSchema.shape,
+    async (params) => {
+      try {
+        const { collection_id } = GetCollectionSchema.parse(params);
+        const collection = await client.getCollection(collection_id);
+        return mcpSuccess(collection);
+      } catch (error) {
+        return mcpError(error, "shopify_get_collection");
+      }
+    },
+  );
+
+  // ─── 3. shopify_create_collection ─────────────────────────────────
+  server.tool(
+    "shopify_create_collection",
+    "Create a new custom collection.",
+    CreateCollectionSchema.shape,
+    async (params) => {
+      try {
+        const validated = CreateCollectionSchema.parse(params);
+        const collection = await client.createCollection(validated);
+        return mcpSuccess({
+          ...collection,
+          message: `Collection '${collection.title}' created`,
+        });
+      } catch (error) {
+        return mcpError(error, "shopify_create_collection");
+      }
+    },
+  );
+
+  // ─── 4. shopify_update_collection ─────────────────────────────────
+  server.tool(
+    "shopify_update_collection",
+    "Update an existing custom collection.",
+    UpdateCollectionSchema.shape,
+    async (params) => {
+      try {
+        const validated = UpdateCollectionSchema.parse(params);
+        const { collection_id, ...data } = validated;
+        const collection = await client.updateCollection(collection_id, data);
+        return mcpSuccess({
+          ...collection,
+          message: `Collection ${collection_id} updated`,
+        });
+      } catch (error) {
+        return mcpError(error, "shopify_update_collection");
+      }
+    },
+  );
+
+  // ─── 5. shopify_delete_collection ─────────────────────────────────
+  server.tool(
+    "shopify_delete_collection",
+    "Delete a custom collection by ID.",
+    DeleteCollectionSchema.shape,
+    async (params) => {
+      try {
+        const { collection_id } = DeleteCollectionSchema.parse(params);
+        await client.deleteCollection(collection_id);
+        return mcpSuccess({ message: `Collection ${collection_id} deleted` });
+      } catch (error) {
+        return mcpError(error, "shopify_delete_collection");
+      }
+    },
+  );
+
+  // ─── 6. shopify_list_smart_collections ────────────────────────────
+  server.tool(
+    "shopify_list_smart_collections",
+    "List smart collections with pagination and field selection.",
+    ListSmartCollectionsSchema.shape,
+    async (params) => {
+      try {
+        const validated = ListSmartCollectionsSchema.parse(params);
+        const result = await client.listSmartCollections(validated);
+        return mcpSuccess(result);
+      } catch (error) {
+        return mcpError(error, "shopify_list_smart_collections");
+      }
+    },
+  );
+
+  // ─── 7. shopify_create_smart_collection ───────────────────────────
+  server.tool(
+    "shopify_create_smart_collection",
+    "Create a new smart collection with rules.",
+    CreateSmartCollectionSchema.shape,
+    async (params) => {
+      try {
+        const validated = CreateSmartCollectionSchema.parse(params);
+        const collection = await client.createSmartCollection(validated);
+        return mcpSuccess({
+          ...collection,
+          message: `Smart collection '${collection.title}' created`,
+        });
+      } catch (error) {
+        return mcpError(error, "shopify_create_smart_collection");
+      }
+    },
+  );
+
+  // ─── 8. shopify_update_smart_collection ───────────────────────────
+  server.tool(
+    "shopify_update_smart_collection",
+    "Update an existing smart collection.",
+    UpdateSmartCollectionSchema.shape,
+    async (params) => {
+      try {
+        const validated = UpdateSmartCollectionSchema.parse(params);
+        const { smart_collection_id, ...data } = validated;
+        const collection = await client.updateSmartCollection(smart_collection_id, data);
+        return mcpSuccess({
+          ...collection,
+          message: `Smart collection ${smart_collection_id} updated`,
+        });
+      } catch (error) {
+        return mcpError(error, "shopify_update_smart_collection");
+      }
+    },
+  );
 }

@@ -1,12 +1,12 @@
 {
   "name": "@cmsmcp/shopify",
-  "version": "0.3.2",
-  "description": "MCP server for Shopify — full Admin REST API coverage with 150+ tools for products, orders, customers, inventory, content, and more",
+  "version": "1.0.0",
+  "description": "MCP server for Shopify — Admin REST API with products, orders, customers, collections, inventory, fulfillment",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "cmsmcp-shopify": "./dist/index.js"
+    "@cmsmcp/shopify": "./dist/index.js"
   },
   "exports": {
     ".": {
@@ -15,20 +15,21 @@
     }
   },
   "files": [
-    "dist",
-    "README.md"
+    "dist"
   ],
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
     "test": "vitest run",
+    "test:watch": "vitest",
     "lint": "eslint src/",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist .turbo"
   },
   "dependencies": {
-    "@cmsmcp/shared": "^0.3.0",
+    "@cmsmcp/shared": "^0.4.0",
     "@modelcontextprotocol/sdk": "^1.0.0",
+    "@shopify/shopify-api": "^11.0.0",
     "zod": "^3.22.0"
   },
   "devDependencies": {
@@ -37,31 +38,17 @@
     "typescript": "^5.4.0",
     "vitest": "^1.2.0"
   },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT",
   "keywords": [
     "mcp",
     "shopify",
-    "shopify-api",
     "shopify-admin",
     "ecommerce",
-    "model-context-protocol",
-    "ai",
-    "claude",
-    "cursor",
-    "mcp-server",
-    "online-store",
     "products",
     "orders",
-    "inventory"
-  ],
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/rahhuul/cms-mcp-hub",
-    "directory": "packages/shopify-mcp"
-  },
-  "homepage": "https://github.com/rahhuul/cms-mcp-hub",
-  "author": "Rahul Patel <rahul.patel786@gmail.com>",
-  "engines": {
-    "node": ">=18.0.0"
-  },
-  "license": "MIT"
+    "customers"
+  ]
 }

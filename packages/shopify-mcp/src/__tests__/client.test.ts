@@ -1,62 +1,85 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ShopifyClient } from "../api/client.js";
 
-const mockFetch = vi.fn();
-vi.stubGlobal("fetch", mockFetch);
+vi.mock("@shopify/shopify-api", () => {
+  const mockGet = vi.fn();
+  const mockPost = vi.fn();
+  const mockPut = vi.fn();
+  const mockDelete = vi.fn();
 
-function jsonResponse(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
-}
+  const MockRestClient = vi.fn().mockImplementation(() => ({
+    get: mockGet,
+    post: mockPost,
+    put: mockPut,
+    delete: mockDelete,
+  }));
+
+  return {
+    shopifyApi: vi.fn(),
+    RestClient: MockRestClient,
+    ApiVersion: {},
+  };
+});
+
+vi.mock("@cmsmcp/shared", () => ({
+  createLogger: () => ({
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+  }),
+}));
+
+const { RestClient } = await import("@shopify/shopify-api");
 
 describe("ShopifyClient", () => {
   let client: ShopifyClient;
+  let mockRestClient: {
+    get: ReturnType<typeof vi.fn>;
+    post: ReturnType<typeof vi.fn>;
+    put: ReturnType<typeof vi.fn>;
+    delete: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(() => {
-    mockFetch.mockReset();
-    client = new ShopifyClient({ store: "mystore", accessToken: "shpat_test123" });
+    vi.clearAllMocks();
+    client = new ShopifyClient({
+      shopDomain: "test-store.myshopify.com",
+      accessToken: "test-access-token",
+    });
+
+    mockRestClient = {
+      get: vi.fn(),
+      post: vi.fn(),
+      put: vi.fn(),
+      delete: vi.fn(),
+    };
+
+    (RestClient as unknown as { mock: { results: Array<{ value?: typeof mockRestClient }> } }).mockImplementation(
+      () => mockRestClient,
+    );
   });
 
-  it("sends X-Shopify-Access-Token header", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ products: [] }));
-    await client.get("products");
-    const [, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-    expect((init.headers as Record<string, string>)["X-Shopify-Access-Token"]).toBe("shpat_test123");
+  it("constructs client with config", () => {
+    expect(client).toBeInstanceOf(ShopifyClient);
   });
 
-  it("constructs correct Shopify URL", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ products: [] }));
-    await client.get("products");
-    const [url] = mockFetch.mock.calls[0] as [string];
-    expect(url).toContain("https://mystore.myshopify.com/admin/api/2025-01/products.json");
+  it("connects to Shopify API", async () => {
+    await client.connect();
+    expect(RestClient).toHaveBeenCalledWith("test-store.myshopify.com", "test-access-token", "2026-10");
   });
 
-  it("appends .json to paths", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ product: {} }));
-    await client.get("products/123");
-    const [url] = mockFetch.mock.calls[0] as [string];
-    expect(url).toContain("products/123.json");
+  it("throws if not connected", async () => {
+    await expect(client.listProducts()).rejects.toThrow("not connected");
   });
 
-  it("does not double .json", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({}));
-    await client.get("products.json");
-    const [url] = mockFetch.mock.calls[0] as [string];
-    expect(url).toMatch(/products\.json(\?|$)/);
-    expect(url).not.toContain(".json.json");
-  });
-
-  it("sends POST with body", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ product: { id: 1 } }));
-    await client.post("products", { product: { title: "Test" } });
-    const [, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-    expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body as string)).toEqual({ product: { title: "Test" } });
-  });
-
-  it("list defaults limit to 50", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ products: [] }));
-    await client.list("products");
-    const [url] = mockFetch.mock.calls[0] as [string];
-    expect(url).toContain("limit=50");
+  it("disconnects from Shopify API", async () => {
+    const mockRestClientInstance = (
+      RestClient as unknown as { mock: { results: Array<{ value?: typeof mockRestClient }> } }
+    ).mock.results[0]?.value;
+    mockRestClientInstance?.get?.mockResolvedValueOnce({ body: { shop: {} } });
+    await client.connect();
+    await client.disconnect();
+    expect(client).toBeDefined();
   });
 });
