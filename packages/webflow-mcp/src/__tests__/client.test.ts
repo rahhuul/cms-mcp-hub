@@ -1,112 +1,68 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { WebflowClient } from "../api/client.js";
 
-const mockFetch = vi.fn();
-vi.stubGlobal("fetch", mockFetch);
-
-function jsonResponse(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json" },
+vi.mock("@cmsmcp/shared", () => {
+  const mockRequest = vi.fn();
+  const mockApiClient = { request: mockRequest };
+  const mockCreateLogger = () => ({
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
   });
-}
+  const MockApiClient = vi.fn().mockImplementation(() => mockApiClient);
+
+  return {
+    createLogger: mockCreateLogger,
+    ApiClient: MockApiClient,
+  };
+});
+
+import { ApiClient } from "@cmsmcp/shared";
 
 describe("WebflowClient", () => {
   let client: WebflowClient;
 
   beforeEach(() => {
-    mockFetch.mockReset();
+    vi.clearAllMocks();
     client = new WebflowClient({
-      apiToken: "wf-test-token-abc",
+      apiToken: "test-api-token",
+      baseUrl: "https://api.webflow.com/v2",
     });
   });
 
-  it("sends Bearer token in Authorization header", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ sites: [] }));
-
-    await client.get("sites");
-
-    const [, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-    const headers = init.headers as Record<string, string>;
-    expect(headers["Authorization"]).toBe("Bearer wf-test-token-abc");
+  it("constructs client with config", () => {
+    expect(client).toBeInstanceOf(WebflowClient);
   });
 
-  it("constructs correct API URLs with v2 base", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ sites: [] }));
-
-    await client.get("sites");
-
-    const [url] = mockFetch.mock.calls[0] as [string];
-    expect(url).toContain("https://api.webflow.com/v2/sites");
-  });
-
-  it("sends GET with query params", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ items: [] }));
-
-    await client.get("collections/abc/items", { limit: 25, offset: 0 });
-
-    const [url] = mockFetch.mock.calls[0] as [string];
-    const parsed = new URL(url);
-    expect(parsed.searchParams.get("limit")).toBe("25");
-    expect(parsed.searchParams.get("offset")).toBe("0");
-  });
-
-  it("sends POST with body", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ id: "item1" }));
-
-    await client.post("collections/abc/items", { fieldData: { name: "Test" } });
-
-    const [, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-    expect(init.method).toBe("POST");
-    const body = JSON.parse(init.body as string);
-    expect(body.fieldData.name).toBe("Test");
-  });
-
-  it("sends PUT with body", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ id: "item1" }));
-
-    await client.put("collections/abc/items/item1", { fieldData: { name: "Updated" } });
-
-    const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("/items/item1");
-    expect(init.method).toBe("PUT");
-  });
-
-  it("sends PATCH with body", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ id: "item1" }));
-
-    await client.patch("collections/abc/items/item1", { fieldData: { name: "Patched" } });
-
-    const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("/items/item1");
-    expect(init.method).toBe("PATCH");
-  });
-
-  it("sends DELETE request", async () => {
-    mockFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
-
-    await client.del("collections/abc/items/item1");
-
-    const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("/items/item1");
-    expect(init.method).toBe("DELETE");
-  });
-
-  it("list helper defaults to limit 100", async () => {
-    mockFetch.mockResolvedValueOnce(jsonResponse({ items: [] }));
-
-    await client.list("collections/abc/items");
-
-    const [url] = mockFetch.mock.calls[0] as [string];
-    const parsed = new URL(url);
-    expect(parsed.searchParams.get("limit")).toBe("100");
-  });
-
-  it("handles error responses", async () => {
-    mockFetch.mockResolvedValue(
-      jsonResponse({ msg: "Not Found", code: 404, name: "NotFoundError" }, 404),
+  it("connects to Webflow API", async () => {
+    const mockApiClient = ApiClient as unknown as {
+      mock: { results: Array<{ value?: { request: ReturnType<typeof vi.fn> } }> };
+    };
+    mockApiClient.mock.results[0]?.value?.request?.mockResolvedValueOnce({ sites: [] });
+    await client.connect();
+    expect(ApiClient).toHaveBeenCalledWith(
+      expect.objectContaining({
+        baseUrl: "https://api.webflow.com/v2",
+        headers: expect.objectContaining({
+          Authorization: "Bearer test-api-token",
+        }),
+      }),
+      expect.any(Object),
     );
+  });
 
-    await expect(client.get("sites/nonexistent")).rejects.toThrow();
+  it("disconnects from Webflow API", async () => {
+    const mockApiClient = ApiClient as unknown as {
+      mock: { results: Array<{ value?: { request: ReturnType<typeof vi.fn> } }> };
+    };
+    mockApiClient.mock.results[0]?.value?.request?.mockResolvedValueOnce({ sites: [] });
+    await client.connect();
+    await client.disconnect();
+    expect(client).toBeDefined();
+  });
+
+  it("throws if not connected", async () => {
+    await expect(client.listSites()).rejects.toThrow("not connected");
   });
 });

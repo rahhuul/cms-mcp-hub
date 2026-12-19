@@ -1,7 +1,7 @@
 {
   "name": "@cmsmcp/webflow",
-  "version": "0.3.2",
-  "description": "MCP server for Webflow CMS platform — 20 tools for sites, collections, items, pages, products, orders, and publishing",
+  "version": "1.0.0",
+  "description": "MCP server for Webflow CMS — Data API v2 with collections, items, publishing, localization, assets, forms, e-commerce",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -26,29 +26,8 @@
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist .turbo"
   },
-  "keywords": [
-    "mcp",
-    "webflow",
-    "webflow-api",
-    "cms",
-    "web-design",
-    "model-context-protocol",
-    "ai",
-    "claude",
-    "cursor",
-    "mcp-server",
-    "ecommerce",
-    "no-code",
-    "site-builder"
-  ],
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/cmsmcp/cms-mcp-hub",
-    "directory": "packages/webflow-mcp"
-  },
-  "author": "CMS MCP Hub",
   "dependencies": {
-    "@cmsmcp/shared": "^0.3.0",
+    "@cmsmcp/shared": "^0.4.0",
     "@modelcontextprotocol/sdk": "^1.0.0",
     "zod": "^3.22.0"
   },
@@ -59,7 +38,16 @@
     "vitest": "^1.2.0"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.0.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "webflow",
+    "webflow-cms",
+    "webflow-api",
+    "cms",
+    "collections",
+    "publishing"
+  ]
 }
