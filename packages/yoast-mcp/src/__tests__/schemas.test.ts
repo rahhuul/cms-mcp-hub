@@ -1,172 +1,158 @@
 import { describe, it, expect } from "vitest";
 import {
-  GetSeoDataSchema,
-  UpdateSeoDataSchema,
-  GetSeoScoreSchema,
-  BulkGetSeoSchema,
-  BulkUpdateSeoSchema,
-  GetIndexableStatusSchema,
-  UpdateIndexableSchema,
-  ListRedirectsSchema,
-  CreateRedirectSchema,
-  GetSocialDataSchema,
-  UpdateSocialDataSchema,
-  GetSchemaSchema,
-  GetSitemapIndexSchema,
+  GetSeoHeadSchema,
+  ListPostsSchema,
+  GetPostSchema,
+  CreatePostSchema,
+  UpdatePostSchema,
+  DeletePostSchema,
+  GetPostMetaSchema,
+  UpdatePostMetaSchema,
+  ListCategoriesSchema,
+  GetCategorySchema,
+  CreateCategorySchema,
+  ListTagsSchema,
+  GetTagSchema,
+  CreateTagSchema,
+  ListUsersSchema,
+  GetUserSchema,
+  GetSiteInfoSchema,
+  GenericRequestSchema,
 } from "../schemas/index.js";
 
-describe("SEO Data schemas", () => {
-  it("GetSeoData defaults post_type to post", () => {
-    const result = GetSeoDataSchema.parse({ post_id: 42 });
-    expect(result.post_type).toBe("post");
-    expect(result.post_id).toBe(42);
+describe("SEO Head schemas", () => {
+  it("GetSeoHeadSchema requires valid URL", () => {
+    const result = GetSeoHeadSchema.parse({ url: "https://example.com/page/" });
+    expect(result.url).toBe("https://example.com/page/");
   });
 
-  it("GetSeoData accepts page type", () => {
-    expect(GetSeoDataSchema.parse({ post_id: 1, post_type: "page" }).post_type).toBe("page");
+  it("GetSeoHeadSchema rejects invalid URL", () => {
+    expect(() => GetSeoHeadSchema.parse({ url: "not-a-url" })).toThrow();
+  });
+});
+
+describe("Post schemas", () => {
+  it("ListPostsSchema applies defaults", () => {
+    const result = ListPostsSchema.parse({});
+    expect(result.page).toBe(1);
+    expect(result.per_page).toBe(10);
+    expect(result.order).toBe("desc");
   });
 
-  it("GetSeoData rejects invalid post_id", () => {
-    expect(() => GetSeoDataSchema.parse({ post_id: -1 })).toThrow();
-    expect(() => GetSeoDataSchema.parse({ post_id: 0 })).toThrow();
+  it("GetPostSchema requires post_id", () => {
+    const result = GetPostSchema.parse({ post_id: 123 });
+    expect(result.post_id).toBe(123);
   });
 
-  it("UpdateSeoData accepts all optional fields", () => {
-    const result = UpdateSeoDataSchema.parse({
-      post_id: 10,
-      title: "%%title%% %%sep%% %%sitename%%",
-      meta_description: "A great page about stuff",
-      focus_keyword: "great stuff",
-      canonical_url: "https://example.com/stuff",
+  it("CreatePostSchema validates required fields", () => {
+    const result = CreatePostSchema.parse({
+      title: "Test Post",
+      content: "<p>Content</p>",
+      status: "draft",
     });
-    expect(result.title).toBe("%%title%% %%sep%% %%sitename%%");
-    expect(result.meta_description).toBe("A great page about stuff");
-    expect(result.focus_keyword).toBe("great stuff");
-    expect(result.canonical_url).toBe("https://example.com/stuff");
+    expect(result.title).toBe("Test Post");
+    expect(result.status).toBe("draft");
   });
 
-  it("UpdateSeoData works with only post_id", () => {
-    const result = UpdateSeoDataSchema.parse({ post_id: 5 });
-    expect(result.post_id).toBe(5);
-    expect(result.title).toBeUndefined();
+  it("UpdatePostSchema requires post_id", () => {
+    const result = UpdatePostSchema.parse({ post_id: 123 });
+    expect(result.post_id).toBe(123);
   });
 
-  it("UpdateSeoData rejects invalid canonical URL", () => {
-    expect(() => UpdateSeoDataSchema.parse({ post_id: 1, canonical_url: "not-a-url" })).toThrow();
-  });
-});
-
-describe("SEO Score schemas", () => {
-  it("GetSeoScore requires post_id", () => {
-    expect(GetSeoScoreSchema.parse({ post_id: 7 }).post_id).toBe(7);
-  });
-});
-
-describe("Bulk schemas", () => {
-  it("BulkGetSeo accepts array of post IDs", () => {
-    const result = BulkGetSeoSchema.parse({ post_ids: [1, 2, 3] });
-    expect(result.post_ids).toHaveLength(3);
-    expect(result.post_type).toBe("post");
+  it("DeletePostSchema requires post_id", () => {
+    const result = DeletePostSchema.parse({ post_id: 123 });
+    expect(result.post_id).toBe(123);
   });
 
-  it("BulkGetSeo rejects empty array", () => {
-    expect(() => BulkGetSeoSchema.parse({ post_ids: [] })).toThrow();
+  it("GetPostMetaSchema requires post_id", () => {
+    const result = GetPostMetaSchema.parse({ post_id: 123 });
+    expect(result.post_id).toBe(123);
   });
 
-  it("BulkGetSeo rejects more than 50 IDs", () => {
-    const ids = Array.from({ length: 51 }, (_, i) => i + 1);
-    expect(() => BulkGetSeoSchema.parse({ post_ids: ids })).toThrow();
-  });
-
-  it("BulkUpdateSeo accepts updates array", () => {
-    const result = BulkUpdateSeoSchema.parse({
-      updates: [
-        { post_id: 1, title: "New Title" },
-        { post_id: 2, meta_description: "New desc" },
-      ],
+  it("UpdatePostMetaSchema validates required fields", () => {
+    const result = UpdatePostMetaSchema.parse({
+      post_id: 123,
+      meta: { _yoast_wpseo_linkdex: "85" },
     });
-    expect(result.updates).toHaveLength(2);
-  });
-
-  it("BulkUpdateSeo rejects more than 25 updates", () => {
-    const updates = Array.from({ length: 26 }, (_, i) => ({ post_id: i + 1, title: "T" }));
-    expect(() => BulkUpdateSeoSchema.parse({ updates })).toThrow();
+    expect(result.post_id).toBe(123);
+    expect(result.meta._yoast_wpseo_linkdex).toBe("85");
   });
 });
 
-describe("Indexing schemas", () => {
-  it("GetIndexableStatus works", () => {
-    expect(GetIndexableStatusSchema.parse({ post_id: 1 }).post_id).toBe(1);
+describe("Category schemas", () => {
+  it("ListCategoriesSchema applies defaults", () => {
+    const result = ListCategoriesSchema.parse({});
+    expect(result.page).toBe(1);
+    expect(result.per_page).toBe(10);
+    expect(result.hide_empty).toBe(false);
   });
 
-  it("UpdateIndexable accepts noindex and canonical", () => {
-    const result = UpdateIndexableSchema.parse({
-      post_id: 5,
-      noindex: true,
-      canonical_url: "https://example.com/canonical",
+  it("GetCategorySchema requires category_id", () => {
+    const result = GetCategorySchema.parse({ category_id: 123 });
+    expect(result.category_id).toBe(123);
+  });
+
+  it("CreateCategorySchema validates required fields", () => {
+    const result = CreateCategorySchema.parse({
+      name: "Test Category",
+      description: "A test category",
     });
-    expect(result.noindex).toBe(true);
-    expect(result.canonical_url).toBe("https://example.com/canonical");
+    expect(result.name).toBe("Test Category");
   });
 });
 
-describe("Redirect schemas", () => {
-  it("ListRedirects accepts empty object", () => {
-    expect(ListRedirectsSchema.parse({})).toEqual({});
+describe("Tag schemas", () => {
+  it("ListTagsSchema applies defaults", () => {
+    const result = ListTagsSchema.parse({});
+    expect(result.page).toBe(1);
+    expect(result.per_page).toBe(10);
   });
 
-  it("CreateRedirect defaults to 301 plain", () => {
-    const result = CreateRedirectSchema.parse({ origin: "/old", url: "/new" });
-    expect(result.type).toBe(301);
-    expect(result.format).toBe("plain");
+  it("GetTagSchema requires tag_id", () => {
+    const result = GetTagSchema.parse({ tag_id: 123 });
+    expect(result.tag_id).toBe(123);
   });
 
-  it("CreateRedirect accepts regex format", () => {
-    const result = CreateRedirectSchema.parse({ origin: "/old-(.*)", url: "/new-$1", format: "regex" });
-    expect(result.format).toBe("regex");
-  });
-
-  it("CreateRedirect rejects empty origin", () => {
-    expect(() => CreateRedirectSchema.parse({ origin: "", url: "/new" })).toThrow();
+  it("CreateTagSchema validates required fields", () => {
+    const result = CreateTagSchema.parse({ name: "Test Tag" });
+    expect(result.name).toBe("Test Tag");
   });
 });
 
-describe("Social schemas", () => {
-  it("GetSocialData works", () => {
-    expect(GetSocialDataSchema.parse({ post_id: 1 }).post_id).toBe(1);
+describe("User schemas", () => {
+  it("ListUsersSchema applies defaults", () => {
+    const result = ListUsersSchema.parse({});
+    expect(result.page).toBe(1);
+    expect(result.per_page).toBe(10);
   });
 
-  it("UpdateSocialData accepts OG and Twitter fields", () => {
-    const result = UpdateSocialDataSchema.parse({
-      post_id: 10,
-      og_title: "OG Title",
-      og_description: "OG Desc",
-      og_image: "https://img.com/og.jpg",
-      twitter_title: "Tweet Title",
-      twitter_description: "Tweet Desc",
-      twitter_image: "https://img.com/tw.jpg",
+  it("GetUserSchema requires user_id", () => {
+    const result = GetUserSchema.parse({ user_id: 123 });
+    expect(result.user_id).toBe(123);
+  });
+});
+
+describe("Site schemas", () => {
+  it("GetSiteInfoSchema accepts empty object", () => {
+    const result = GetSiteInfoSchema.parse({});
+    expect(result).toEqual({});
+  });
+});
+
+describe("Generic request schema", () => {
+  it("GenericRequestSchema requires path", () => {
+    const result = GenericRequestSchema.parse({ path: "wp/v2/posts" });
+    expect(result.path).toBe("wp/v2/posts");
+    expect(result.method).toBe("GET");
+  });
+
+  it("GenericRequestSchema accepts all methods", () => {
+    const result = GenericRequestSchema.parse({
+      path: "wp/v2/posts",
+      method: "POST",
+      data: { title: "Test" },
     });
-    expect(result.og_title).toBe("OG Title");
-    expect(result.twitter_title).toBe("Tweet Title");
-  });
-
-  it("UpdateSocialData rejects invalid image URL", () => {
-    expect(() => UpdateSocialDataSchema.parse({ post_id: 1, og_image: "not-url" })).toThrow();
-  });
-});
-
-describe("Schema schemas", () => {
-  it("GetSchema requires valid URL", () => {
-    expect(GetSchemaSchema.parse({ url: "https://example.com/page" }).url).toBe("https://example.com/page");
-  });
-
-  it("GetSchema rejects invalid URL", () => {
-    expect(() => GetSchemaSchema.parse({ url: "not-a-url" })).toThrow();
-  });
-});
-
-describe("Sitemap schemas", () => {
-  it("GetSitemapIndex accepts empty object", () => {
-    expect(GetSitemapIndexSchema.parse({})).toEqual({});
+    expect(result.method).toBe("POST");
+    expect(result.data).toEqual({ title: "Test" });
   });
 });
