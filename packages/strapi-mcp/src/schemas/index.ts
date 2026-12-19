@@ -4,121 +4,211 @@
 
 import { z } from "zod";
 
-// ─── Content Types ────────────────────────────────────────────────────
+const PaginationMixin = {
+  page: z.number().min(1).default(1).describe("Page number (1-based)"),
+  pageSize: z.number().min(1).max(100).default(25).describe("Items per page (max 100)"),
+  start: z.number().min(0).optional().describe("Offset for offset-based pagination"),
+  limit: z.number().min(1).max(100).optional().describe("Limit for offset-based pagination"),
+  withCount: z.boolean().default(true).describe("Whether to include total count"),
+};
+
+const SortMixin = {
+  sort: z
+    .union([z.string(), z.array(z.string())])
+    .optional()
+    .describe("Sort order (e.g., 'title:asc' or ['title:asc', 'createdAt:desc'])"),
+};
+
+const FilterMixin = {
+  filters: z.record(z.unknown()).optional().describe("Filter object with operators ($eq, $contains, $gt, $lt, etc.)"),
+  _q: z.string().optional().describe("Full-text search query across fields"),
+};
+
+const PopulateMixin = {
+  populate: z
+    .union([z.string(), z.record(z.unknown())])
+    .optional()
+    .describe("Relations/components to populate (e.g., '*', 'categories', { categories: { fields: ['name'] } })"),
+  fields: z.array(z.string()).optional().describe("Specific fields to return"),
+};
+
+const LocaleMixin = {
+  locale: z.string().optional().describe("Locale code (e.g., 'en', 'fr')"),
+};
+
+const StatusMixin = {
+  status: z.enum(["published", "draft"]).optional().describe("Publication status"),
+};
+
+const PublicationFilterMixin = {
+  publicationFilter: z.enum(["all", "live", "preview"]).optional().describe("Filter by draft/published relationship"),
+};
+
+const FieldsMixin = {
+  fields: z.array(z.string()).optional().describe("Specific fields to return"),
+};
+
+// ─── Collection Types ─────────────────────────────────────────────
+
+export const ListDocumentsSchema = z.object({
+  collection_uid: z.string().describe("Collection UID (plural API ID, e.g., 'articles', 'restaurants')"),
+  ...PaginationMixin,
+  ...SortMixin,
+  ...FilterMixin,
+  ...PopulateMixin,
+  ...LocaleMixin,
+  ...StatusMixin,
+  ...PublicationFilterMixin,
+});
+
+export const GetDocumentSchema = z.object({
+  collection_uid: z.string().describe("Collection UID"),
+  document_id: z.string().describe("Document ID (documentId, not numeric id)"),
+  ...PopulateMixin,
+  ...FieldsMixin,
+  ...LocaleMixin,
+  ...StatusMixin,
+});
+
+export const CreateDocumentSchema = z.object({
+  collection_uid: z.string().describe("Collection UID"),
+  data: z.record(z.unknown()).describe("Document data (attributes)"),
+  status: z.enum(["published", "draft"]).optional().describe("Publication status (default: published)"),
+});
+
+export const UpdateDocumentSchema = z.object({
+  collection_uid: z.string().describe("Collection UID"),
+  document_id: z.string().describe("Document ID (documentId)"),
+  data: z.record(z.unknown()).describe("Document data to update"),
+  status: z.enum(["published", "draft"]).optional().describe("Publication status (default: published)"),
+});
+
+export const DeleteDocumentSchema = z.object({
+  collection_uid: z.string().describe("Collection UID"),
+  document_id: z.string().describe("Document ID (documentId)"),
+});
+
+// ─── Single Types ────────────────────────────────────────────────
+
+export const GetSingleTypeSchema = z.object({
+  single_type_uid: z.string().describe("Single type UID (e.g., 'homepage', 'global')"),
+  ...PopulateMixin,
+  ...FieldsMixin,
+  ...LocaleMixin,
+  ...StatusMixin,
+});
+
+export const UpdateSingleTypeSchema = z.object({
+  single_type_uid: z.string().describe("Single type UID"),
+  data: z.record(z.unknown()).describe("Single type data to update"),
+  status: z.enum(["published", "draft"]).optional().describe("Publication status (default: published)"),
+});
+
+export const DeleteSingleTypeSchema = z.object({
+  single_type_uid: z.string().describe("Single type UID"),
+});
+
+// ─── Media Library (Files) ────────────────────────────────────────
+
+export const ListFilesSchema = z.object({
+  ...PaginationMixin,
+  ...SortMixin,
+  filters: z.record(z.unknown()).optional().describe("Filter files (e.g., { mime: { $contains: 'image' } })"),
+});
+
+export const GetFileSchema = z.object({
+  file_id: z.union([z.string(), z.number()]).describe("File ID (numeric id or documentId)"),
+});
+
+export const UpdateFileSchema = z.object({
+  file_id: z.union([z.string(), z.number()]).describe("File ID (numeric id or documentId)"),
+  name: z.string().optional().describe("File name"),
+  alternativeText: z.string().optional().describe("Alt text for accessibility"),
+  caption: z.string().optional().describe("Caption"),
+  focalPoint: z.object({ x: z.number(), y: z.number() }).optional().describe("Focal point for image cropping"),
+});
+
+export const UploadFileSchema = z
+  .object({
+    file: z.instanceof(Blob).optional().describe("File as Blob (browser)"),
+    buffer: z.instanceof(Buffer).optional().describe("File as Buffer (Node.js)"),
+    filename: z.string().optional().describe("Filename (required for Buffer uploads)"),
+    mimetype: z.string().optional().describe("MIME type (required for Buffer uploads)"),
+    fileInfo: z
+      .object({
+        name: z.string().optional(),
+        alternativeText: z.string().optional(),
+        caption: z.string().optional(),
+      })
+      .optional()
+      .describe("File metadata"),
+    folder: z.number().optional().describe("Folder ID to upload to"),
+  })
+  .refine((data) => data.file || data.buffer, {
+    message: "Either 'file' (Blob) or 'buffer' (Buffer) must be provided",
+  });
+
+export const DeleteFileSchema = z.object({
+  file_id: z.union([z.string(), z.number()]).describe("File ID (numeric id or documentId)"),
+});
+
+// ─── Folders ──────────────────────────────────────────────────────
+
+export const ListFoldersSchema = z.object({
+  ...PaginationMixin,
+  ...SortMixin,
+  filters: z.record(z.unknown()).optional().describe("Filter folders (e.g., { name: { $eq: 'Projects' } })"),
+});
+
+export const GetFolderSchema = z.object({
+  folder_id: z.union([z.string(), z.number()]).describe("Folder ID (numeric id or documentId)"),
+});
+
+// ─── Content-Type Builder ─────────────────────────────────────────
 
 export const ListContentTypesSchema = z.object({});
 
-export const ListComponentsSchema = z.object({});
-
-// ─── Entries ──────────────────────────────────────────────────────────
-
-export const ListEntriesSchema = z.object({
-  contentType: z.string().min(1).describe("Content type API name (e.g., 'articles', 'products'). Use strapi_list_content_types to discover available types."),
-  page: z.number().min(1).default(1).describe("Page number"),
-  pageSize: z.number().min(1).max(100).default(25).describe("Items per page (max 100)"),
-  sort: z.string().optional().describe("Sort field and direction (e.g., 'createdAt:desc', 'title:asc')"),
-  filters: z.record(z.string(), z.unknown()).optional().describe("Strapi filters object (e.g., { title: { $contains: 'hello' } })"),
-  populate: z.union([z.string(), z.record(z.string(), z.unknown())]).optional().describe("Relations to populate. Use '*' for all, or specify per-relation."),
-  fields: z.array(z.string()).optional().describe("Specific fields to return"),
-  publicationState: z.enum(["live", "preview"]).optional().describe("'live' for published only, 'preview' to include drafts"),
-  locale: z.string().optional().describe("Locale code for i18n content (e.g., 'en', 'fr')"),
-});
-
-export const GetEntrySchema = z.object({
-  contentType: z.string().min(1).describe("Content type API name"),
-  id: z.number().describe("Entry ID"),
-  populate: z.union([z.string(), z.record(z.string(), z.unknown())]).optional().describe("Relations to populate"),
-  fields: z.array(z.string()).optional().describe("Specific fields to return"),
-  publicationState: z.enum(["live", "preview"]).optional().describe("'live' for published only, 'preview' to include drafts"),
-  locale: z.string().optional().describe("Locale code"),
-});
-
-export const CreateEntrySchema = z.object({
-  contentType: z.string().min(1).describe("Content type API name"),
-  data: z.record(z.string(), z.unknown()).describe("Entry field data matching the content type schema"),
-});
-
-export const UpdateEntrySchema = z.object({
-  contentType: z.string().min(1).describe("Content type API name"),
-  id: z.number().describe("Entry ID to update"),
-  data: z.record(z.string(), z.unknown()).describe("Fields to update"),
-});
-
-export const DeleteEntrySchema = z.object({
-  contentType: z.string().min(1).describe("Content type API name"),
-  id: z.number().describe("Entry ID to delete"),
-});
-
-export const BulkDeleteSchema = z.object({
-  contentType: z.string().min(1).describe("Content type API name"),
-  ids: z.array(z.number()).min(1).describe("Array of entry IDs to delete"),
-});
-
-// ─── Publish / Unpublish ──────────────────────────────────────────────
-
-export const PublishEntrySchema = z.object({
-  contentType: z.string().min(1).describe("Content type API name"),
-  id: z.number().describe("Entry ID to publish"),
-});
-
-export const UnpublishEntrySchema = z.object({
-  contentType: z.string().min(1).describe("Content type API name"),
-  id: z.number().describe("Entry ID to unpublish"),
-});
-
-// ─── Media ────────────────────────────────────────────────────────────
-
-export const ListMediaSchema = z.object({
-  page: z.number().min(1).default(1).describe("Page number"),
-  pageSize: z.number().min(1).max(100).default(25).describe("Items per page"),
-});
-
-export const UploadMediaSchema = z.object({
-  url: z.string().url().describe("URL of the file to upload"),
-  name: z.string().optional().describe("File name override"),
-  caption: z.string().optional().describe("File caption"),
-  alternativeText: z.string().optional().describe("Alt text for images"),
-});
-
-export const DeleteMediaSchema = z.object({
-  id: z.number().describe("Media file ID to delete"),
-});
-
-// ─── Users & Roles ────────────────────────────────────────────────────
-
-export const ListUsersSchema = z.object({});
-
-export const ListRolesSchema = z.object({});
-
-// ─── Locales ──────────────────────────────────────────────────────────
-
-export const GetLocalesSchema = z.object({});
-
-export const CreateLocalizedEntrySchema = z.object({
-  contentType: z.string().min(1).describe("Content type API name"),
-  id: z.number().describe("Source entry ID to create localization for"),
-  locale: z.string().min(1).describe("Target locale code (e.g., 'fr', 'de', 'es')"),
-  data: z.record(z.string(), z.unknown()).describe("Localized field data"),
-});
-
-export const ListLocalizationsSchema = z.object({
-  contentType: z.string().min(1).describe("Content type API name"),
-  id: z.number().describe("Entry ID to list localizations for"),
-});
-
-export const UpdateLocalizationSchema = z.object({
-  contentType: z.string().min(1).describe("Content type API name"),
-  id: z.number().describe("Entry ID"),
-  locale: z.string().min(1).describe("Locale code to update (e.g., 'fr', 'de')"),
-  data: z.record(z.string(), z.unknown()).describe("Updated localized field data"),
-});
-
-export const DeleteLocalizationSchema = z.object({
-  contentType: z.string().min(1).describe("Content type API name"),
-  id: z.number().describe("Entry ID"),
-  locale: z.string().min(1).describe("Locale code to delete (e.g., 'fr', 'de')"),
-});
-
 export const GetContentTypeSchema = z.object({
-  uid: z.string().min(1).describe("Content type UID (e.g., 'api::article.article'). Use strapi_list_content_types to discover UIDs."),
+  uid: z.string().describe("Content type UID (e.g., 'api::article.article')"),
+});
+
+// ─── Users & Permissions ──────────────────────────────────────────
+
+export const ListUsersSchema = z.object({
+  ...PaginationMixin,
+  ...SortMixin,
+  ...FilterMixin,
+  ...PopulateMixin,
+  ...FieldsMixin,
+  ...LocaleMixin,
+});
+
+export const GetUserSchema = z.object({
+  user_id: z.union([z.string(), z.number()]).describe("User ID"),
+  ...PopulateMixin,
+  ...FieldsMixin,
+  ...LocaleMixin,
+});
+
+export const ListRolesSchema = z.object({
+  ...PaginationMixin,
+  ...SortMixin,
+  ...FilterMixin,
+  ...PopulateMixin,
+  ...FieldsMixin,
+});
+
+export const ListApiTokensSchema = z.object({
+  ...PaginationMixin,
+  ...SortMixin,
+  ...FilterMixin,
+});
+
+// ─── Generic ──────────────────────────────────────────────────────
+
+export const GenericFetchSchema = z.object({
+  path: z.string().describe("API path (e.g., '/api/articles', '/api/upload/files')"),
+  method: z.enum(["GET", "POST", "PUT", "DELETE", "PATCH"]).default("GET").describe("HTTP method"),
+  query: z.record(z.unknown()).optional().describe("Query parameters"),
+  body: z.record(z.unknown()).optional().describe("Request body"),
 });

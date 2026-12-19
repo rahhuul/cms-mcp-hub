@@ -5,9 +5,10 @@ export default defineConfig({
   format: ["esm"],
   dts: true,
   clean: true,
+  target: "node20",
+  platform: "node",
+  outDir: "dist",
   sourcemap: true,
-  target: "node18",
-  banner: {
-    js: "#!/usr/bin/env node",
-  },
+  splitting: false,
+  external: ["@strapi/client"],
 });

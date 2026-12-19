@@ -15,9 +15,6 @@ import {
   ListRolesSchema,
   GetLocalesSchema,
   CreateLocalizedEntrySchema,
-  ListLocalizationsSchema,
-  UpdateLocalizationSchema,
-  DeleteLocalizationSchema,
 } from "../schemas/index.js";
 
 export function registerSystemTools(server: McpServer, client: StrapiClient): void {
@@ -116,19 +113,14 @@ export function registerSystemTools(server: McpServer, client: StrapiClient): vo
   );
 
   // ─── 15. strapi_list_roles ───────────────────────────────────────
-  server.tool(
-    "strapi_list_roles",
-    "List all user roles and their permissions.",
-    ListRolesSchema.shape,
-    async () => {
-      try {
-        const roles = await client.listRoles();
-        return mcpSuccess(roles);
-      } catch (error) {
-        return mcpError(error, "strapi_list_roles");
-      }
-    },
-  );
+  server.tool("strapi_list_roles", "List all user roles and their permissions.", ListRolesSchema.shape, async () => {
+    try {
+      const roles = await client.listRoles();
+      return mcpSuccess(roles);
+    } catch (error) {
+      return mcpError(error, "strapi_list_roles");
+    }
+  });
 
   // ─── 16. strapi_get_locales ──────────────────────────────────────
   server.tool(
