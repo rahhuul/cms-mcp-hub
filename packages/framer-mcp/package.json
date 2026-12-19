@@ -1,7 +1,7 @@
 {
   "name": "@cmsmcp/framer",
-  "version": "0.3.2",
-  "description": "MCP server for Framer CMS platform",
+  "version": "1.0.0",
+  "description": "MCP server for Framer CMS — Server API with collections, items, fields, publishing, redirects, localization",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -27,9 +27,9 @@
     "clean": "rm -rf dist .turbo"
   },
   "dependencies": {
-    "@cmsmcp/shared": "^0.3.0",
+    "@cmsmcp/shared": "^0.4.0",
     "@modelcontextprotocol/sdk": "^1.0.0",
-    "framer-api": "^0.1.4",
+    "framer-api": "^0.1.1",
     "zod": "^3.22.0"
   },
   "devDependencies": {
@@ -39,21 +39,15 @@
     "vitest": "^1.2.0"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.0.0"
   },
   "license": "MIT",
   "keywords": [
     "mcp",
     "framer",
+    "framer-cms",
     "framer-api",
     "cms",
-    "design",
-    "model-context-protocol",
-    "ai",
-    "claude",
-    "cursor",
-    "mcp-server",
-    "web-design",
     "collections",
     "publishing"
   ]

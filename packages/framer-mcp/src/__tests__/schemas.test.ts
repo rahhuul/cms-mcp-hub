@@ -1,157 +1,130 @@
 import { describe, it, expect } from "vitest";
 import {
-  CreateCollectionSchema,
-  CreateCollectionFieldSchema,
-  CreateCollectionItemSchema,
-  UpdateCollectionItemSchema,
-  DeleteCollectionItemSchema,
+  ListCollectionsSchema,
   GetCollectionSchema,
-  GetPageSchema,
-  UpdatePageSchema,
-  CreateCodeFileSchema,
-  UpdateCodeFileSchema,
-  GetCodeFileSchema,
-  PromoteToProductionSchema,
-  UpdateProjectSettingsSchema,
+  CreateCollectionSchema,
+  ListItemsSchema,
+  CreateItemSchema,
+  UpsertItemsSchema,
+  PublishSchema,
+  DeploySchema,
+  CreateRedirectSchema,
+  AddRedirectsSchema,
+  ListLocalesSchema,
+  SetLocalizationDataSchema,
+  CreateBranchSchema,
 } from "../schemas/index.js";
 
 describe("Collection schemas", () => {
-  it("validates CreateCollectionSchema", () => {
-    const result = CreateCollectionSchema.parse({ name: "Blog Posts" });
+  it("ListCollectionsSchema applies defaults", () => {
+    const result = ListCollectionsSchema.parse({});
+    expect(result.limit).toBe(25);
+    expect(result.offset).toBe(0);
+  });
+
+  it("GetCollectionSchema requires collection_id", () => {
+    expect(() => GetCollectionSchema.parse({})).toThrow();
+    const result = GetCollectionSchema.parse({ collection_id: "abc123" });
+    expect(result.collection_id).toBe("abc123");
+  });
+
+  it("CreateCollectionSchema validates required fields", () => {
+    const result = CreateCollectionSchema.parse({
+      name: "Blog Posts",
+      slug: "blog-posts",
+    });
     expect(result.name).toBe("Blog Posts");
+    expect(result.slug).toBe("blog-posts");
   });
 
-  it("rejects empty name in CreateCollectionSchema", () => {
-    expect(() => CreateCollectionSchema.parse({ name: "" })).toThrow();
+  it("CreateCollectionSchema rejects empty name", () => {
+    expect(() => CreateCollectionSchema.parse({ name: "", slug: "test" })).toThrow();
+  });
+});
+
+describe("Item schemas", () => {
+  it("ListItemsSchema applies defaults", () => {
+    const result = ListItemsSchema.parse({ collection_id: "coll1" });
+    expect(result.collection_id).toBe("coll1");
+    expect(result.limit).toBe(25);
+    expect(result.offset).toBe(0);
   });
 
-  it("validates GetCollectionSchema", () => {
-    const result = GetCollectionSchema.parse({ collectionId: "abc123" });
-    expect(result.collectionId).toBe("abc123");
-  });
-
-  it("validates CreateCollectionFieldSchema", () => {
-    const result = CreateCollectionFieldSchema.parse({
-      collectionId: "col1",
-      name: "Title",
-      type: "string",
-    });
-    expect(result.type).toBe("string");
-    expect(result.required).toBe(false);
-  });
-
-  it("validates enum field with cases", () => {
-    const result = CreateCollectionFieldSchema.parse({
-      collectionId: "col1",
-      name: "Status",
-      type: "enum",
-      enumCases: [{ name: "Draft" }, { name: "Published" }],
-    });
-    expect(result.enumCases).toHaveLength(2);
-  });
-
-  it("validates CreateCollectionItemSchema with defaults", () => {
-    const result = CreateCollectionItemSchema.parse({
-      collectionId: "col1",
+  it("CreateItemSchema requires collection_id and slug", () => {
+    const result = CreateItemSchema.parse({
+      collection_id: "coll1",
       slug: "my-post",
     });
-    expect(result.draft).toBe(false);
-    expect(result.fieldData).toEqual({});
+    expect(result.collection_id).toBe("coll1");
+    expect(result.slug).toBe("my-post");
   });
 
-  it("validates UpdateCollectionItemSchema", () => {
-    const result = UpdateCollectionItemSchema.parse({
-      collectionId: "col1",
-      itemId: "item1",
-      slug: "new-slug",
+  it("UpsertItemsSchema validates items array", () => {
+    const result = UpsertItemsSchema.parse({
+      collection_id: "coll1",
+      items: [{ slug: "item1" }, { id: "existing1", slug: "item2" }],
     });
-    expect(result.slug).toBe("new-slug");
-    expect(result.fieldData).toBeUndefined();
-  });
-
-  it("validates DeleteCollectionItemSchema", () => {
-    const result = DeleteCollectionItemSchema.parse({
-      itemIds: ["item1", "item2"],
-    });
-    expect(result.itemIds).toHaveLength(2);
-  });
-
-  it("rejects empty itemIds in DeleteCollectionItemSchema", () => {
-    expect(() => DeleteCollectionItemSchema.parse({ itemIds: [] })).toThrow();
-  });
-});
-
-describe("Page schemas", () => {
-  it("validates GetPageSchema", () => {
-    const result = GetPageSchema.parse({ pageId: "page1" });
-    expect(result.pageId).toBe("page1");
-  });
-
-  it("validates UpdatePageSchema with partial fields", () => {
-    const result = UpdatePageSchema.parse({
-      pageId: "page1",
-      title: "New Title",
-    });
-    expect(result.title).toBe("New Title");
-    expect(result.path).toBeUndefined();
-    expect(result.visible).toBeUndefined();
-  });
-});
-
-describe("Code file schemas", () => {
-  it("validates CreateCodeFileSchema", () => {
-    const result = CreateCodeFileSchema.parse({
-      name: "Button.tsx",
-      code: "export function Button() { return <button>Click</button> }",
-    });
-    expect(result.name).toBe("Button.tsx");
-  });
-
-  it("validates UpdateCodeFileSchema", () => {
-    const result = UpdateCodeFileSchema.parse({
-      codeFileId: "file1",
-      code: "export function Updated() {}",
-    });
-    expect(result.codeFileId).toBe("file1");
-  });
-
-  it("validates GetCodeFileSchema", () => {
-    const result = GetCodeFileSchema.parse({ codeFileId: "file1" });
-    expect(result.codeFileId).toBe("file1");
+    expect(result.items).toHaveLength(2);
   });
 });
 
 describe("Publishing schemas", () => {
-  it("validates PromoteToProductionSchema", () => {
-    const result = PromoteToProductionSchema.parse({
-      deploymentId: "deploy1",
-    });
-    expect(result.deploymentId).toBe("deploy1");
-    expect(result.domains).toBeUndefined();
+  it("PublishSchema accepts empty object", () => {
+    const result = PublishSchema.parse({});
+    expect(result).toEqual({});
   });
 
-  it("validates PromoteToProductionSchema with domains", () => {
-    const result = PromoteToProductionSchema.parse({
-      deploymentId: "deploy1",
-      domains: ["example.com", "www.example.com"],
-    });
-    expect(result.domains).toHaveLength(2);
+  it("DeploySchema requires deployment_id", () => {
+    const result = DeploySchema.parse({ deployment_id: "dep123" });
+    expect(result.deployment_id).toBe("dep123");
   });
 });
 
-describe("Project schemas", () => {
-  it("validates UpdateProjectSettingsSchema with custom code", () => {
-    const result = UpdateProjectSettingsSchema.parse({
-      customCode: {
-        location: "headEnd",
-        html: "<script>console.log('hello')</script>",
-      },
+describe("Redirect schemas", () => {
+  it("CreateRedirectSchema validates required fields", () => {
+    const result = CreateRedirectSchema.parse({
+      from: "/old-page",
+      to: "/new-page",
     });
-    expect(result.customCode?.location).toBe("headEnd");
+    expect(result.from).toBe("/old-page");
+    expect(result.to).toBe("/new-page");
+    expect(result.status_code).toBe(301);
   });
 
-  it("validates UpdateProjectSettingsSchema with no fields", () => {
-    const result = UpdateProjectSettingsSchema.parse({});
-    expect(result.customCode).toBeUndefined();
+  it("AddRedirectsSchema validates array", () => {
+    const result = AddRedirectsSchema.parse({
+      redirects: [
+        { from: "/a", to: "/b" },
+        { from: "/c", to: "/d", status_code: 302 },
+      ],
+    });
+    expect(result.redirects).toHaveLength(2);
+  });
+});
+
+describe("Localization schemas", () => {
+  it("ListLocalesSchema accepts empty object", () => {
+    const result = ListLocalesSchema.parse({});
+    expect(result).toEqual({});
+  });
+
+  it("SetLocalizationDataSchema validates required fields", () => {
+    const result = SetLocalizationDataSchema.parse({
+      group_id: "group1",
+      data: { "en-US": "Hello", "fr-FR": "Bonjour" },
+    });
+    expect(result.group_id).toBe("group1");
+    expect(result.data["en-US"]).toBe("Hello");
+  });
+});
+
+describe("Branching schemas", () => {
+  it("CreateBranchSchema requires name", () => {
+    const result = CreateBranchSchema.parse({ name: "feature/new-design" });
+    expect(result.name).toBe("feature/new-design");
+  });
+
+  it("CreateBranchSchema rejects empty name", () => {
+    expect(() => CreateBranchSchema.parse({ name: "" })).toThrow();
   });
 });

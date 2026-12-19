@@ -4,119 +4,279 @@
 
 import { z } from "zod";
 
-// ─── Project ──────────────────────────────────────────────────────────
+const PaginationMixin = {
+  limit: z.number().min(1).max(100).default(25).describe("Items per page (max 100)"),
+  offset: z.number().min(0).default(0).describe("Pagination offset"),
+};
+
+// ─── Project ──────────────────────────────────────────────────────
 
 export const GetProjectInfoSchema = z.object({});
 
-export const GetProjectSettingsSchema = z.object({});
+export const GetPublishInfoSchema = z.object({});
 
-export const UpdateProjectSettingsSchema = z.object({
-  customCode: z.object({
-    location: z.enum(["headStart", "headEnd", "bodyStart", "bodyEnd"]).describe("Where to inject the code"),
-    html: z.string().describe("The HTML/JS code to inject"),
-  }).optional().describe("Custom code to inject into pages"),
+// ─── Collections ──────────────────────────────────────────────────
+
+export const ListCollectionsSchema = z.object({
+  ...PaginationMixin,
 });
 
-// ─── Collections ──────────────────────────────────────────────────────
-
-export const ListCollectionsSchema = z.object({});
-
 export const GetCollectionSchema = z.object({
-  collectionId: z.string().describe("The collection ID"),
+  collection_id: z.string().describe("Collection ID"),
 });
 
 export const CreateCollectionSchema = z.object({
-  name: z.string().min(1).describe("Name for the new collection"),
+  name: z.string().min(1).describe("Collection name"),
+  slug: z.string().min(1).describe("Collection slug (URL-friendly)"),
 });
 
-// ─── Collection Fields ────────────────────────────────────────────────
-
-export const CreateCollectionFieldSchema = z.object({
-  collectionId: z.string().describe("The collection ID to add the field to"),
-  name: z.string().min(1).describe("Display name for the field"),
-  type: z.enum([
-    "boolean",
-    "color",
-    "number",
-    "string",
-    "formattedText",
-    "image",
-    "link",
-    "date",
-    "file",
-    "enum",
-  ]).describe("The field type"),
-  required: z.boolean().default(false).describe("Whether the field is required"),
-  enumCases: z.array(z.object({
-    name: z.string().describe("Enum case name"),
-  })).optional().describe("Enum cases (required if type is 'enum')"),
+export const CreateManagedCollectionSchema = z.object({
+  name: z.string().min(1).describe("Managed collection name"),
+  slug: z.string().min(1).describe("Managed collection slug (URL-friendly)"),
 });
 
-// ─── Collection Items ─────────────────────────────────────────────────
-
-export const CreateCollectionItemSchema = z.object({
-  collectionId: z.string().describe("The collection ID to add the item to"),
-  slug: z.string().min(1).describe("URL-friendly slug for the item (must be unique)"),
-  draft: z.boolean().default(false).describe("Whether the item is a draft"),
-  fieldData: z.record(z.string(), z.unknown()).default({}).describe(
-    "Field data keyed by field ID. Each value should be { type: '<fieldType>', value: <value> }",
-  ),
+export const GetManagedCollectionsSchema = z.object({
+  ...PaginationMixin,
 });
 
-export const UpdateCollectionItemSchema = z.object({
-  collectionId: z.string().describe("The collection ID containing the item"),
-  itemId: z.string().describe("The item ID to update"),
-  slug: z.string().optional().describe("New slug for the item"),
-  draft: z.boolean().optional().describe("Whether the item is a draft"),
-  fieldData: z.record(z.string(), z.unknown()).optional().describe(
-    "Updated field data keyed by field ID",
-  ),
+export const GetCollectionFieldsSchema = z.object({
+  collection_id: z.string().describe("Collection ID"),
 });
 
-export const DeleteCollectionItemSchema = z.object({
-  itemIds: z.array(z.string()).min(1).describe("Array of item IDs to delete"),
+export const AddCollectionFieldSchema = z
+  .object({
+    collection_id: z.string().describe("Collection ID"),
+    name: z.string().min(1).describe("Field name"),
+    type: z
+      .enum([
+        "boolean",
+        "number",
+        "string",
+        "formattedText",
+        "date",
+        "enum",
+        "array",
+        "image",
+        "file",
+        "reference",
+        "multiReference",
+      ])
+      .describe("Field type"),
+    required: z.boolean().default(false).describe("Whether field is required"),
+    options: z
+      .array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          color: z.string().optional(),
+        }),
+      )
+      .optional()
+      .describe("Options for enum type"),
+  })
+  .describe("Add a field to a collection");
+
+// ─── Items ────────────────────────────────────────────────────────
+
+export const ListItemsSchema = z.object({
+  collection_id: z.string().describe("Collection ID"),
+  ...PaginationMixin,
 });
 
-// ─── Pages ────────────────────────────────────────────────────────────
-
-export const ListPagesSchema = z.object({});
-
-export const GetPageSchema = z.object({
-  pageId: z.string().describe("The page node ID"),
+export const GetItemSchema = z.object({
+  collection_id: z.string().describe("Collection ID"),
+  item_id: z.string().describe("Item ID"),
 });
 
-export const UpdatePageSchema = z.object({
-  pageId: z.string().describe("The page node ID to update"),
-  title: z.string().optional().describe("New page title"),
-  path: z.string().optional().describe("New URL path for the page"),
-  visible: z.boolean().optional().describe("Whether the page is visible/published"),
+export const CreateItemSchema = z.object({
+  collection_id: z.string().describe("Collection ID"),
+  slug: z.string().min(1).describe("Item slug (URL-friendly, unique within collection)"),
+  field_data: z
+    .record(
+      z.string(),
+      z.object({
+        type: z.enum([
+          "string",
+          "number",
+          "boolean",
+          "date",
+          "enum",
+          "array",
+          "formattedText",
+          "image",
+          "file",
+          "reference",
+          "multiReference",
+        ]),
+        value: z.unknown(),
+      }),
+    )
+    .optional()
+    .describe("Field data keyed by field ID"),
 });
 
-// ─── Code Files ───────────────────────────────────────────────────────
-
-export const ListCodeFilesSchema = z.object({});
-
-export const GetCodeFileSchema = z.object({
-  codeFileId: z.string().describe("The code file ID"),
+export const UpdateItemSchema = z.object({
+  collection_id: z.string().describe("Collection ID"),
+  item_id: z.string().describe("Item ID"),
+  slug: z.string().optional().describe("New slug"),
+  field_data: z
+    .record(
+      z.string(),
+      z.object({
+        type: z.enum([
+          "string",
+          "number",
+          "boolean",
+          "date",
+          "enum",
+          "array",
+          "formattedText",
+          "image",
+          "file",
+          "reference",
+          "multiReference",
+        ]),
+        value: z.unknown(),
+      }),
+    )
+    .optional()
+    .describe("Field data to update"),
+  draft: z.boolean().optional().describe("Draft status"),
 });
 
-export const CreateCodeFileSchema = z.object({
-  name: z.string().min(1).describe("File name for the code component (e.g., 'MyComponent.tsx')"),
-  code: z.string().describe("The TypeScript/React code content"),
+export const DeleteItemsSchema = z.object({
+  collection_id: z.string().describe("Collection ID"),
+  item_ids: z.array(z.string()).min(1).describe("Item IDs to delete"),
 });
 
-export const UpdateCodeFileSchema = z.object({
-  codeFileId: z.string().describe("The code file ID to update"),
-  code: z.string().describe("The updated TypeScript/React code content"),
+export const UpsertItemsSchema = z.object({
+  collection_id: z.string().describe("Collection ID"),
+  items: z
+    .array(
+      z.object({
+        id: z.string().optional().describe("Existing item ID to update (omit for new)"),
+        slug: z.string().min(1).describe("Item slug"),
+        field_data: z
+          .record(
+            z.string(),
+            z.object({
+              type: z.enum([
+                "string",
+                "number",
+                "boolean",
+                "date",
+                "enum",
+                "array",
+                "formattedText",
+                "image",
+                "file",
+                "reference",
+                "multiReference",
+              ]),
+              value: z.unknown(),
+            }),
+          )
+          .optional()
+          .describe("Field data"),
+      }),
+    )
+    .min(1)
+    .describe("Items to create or update"),
 });
 
-// ─── Publishing ───────────────────────────────────────────────────────
+// ─── Publishing ───────────────────────────────────────────────────
 
-export const GetChangesSchema = z.object({});
+export const GetChangedPathsSchema = z.object({});
 
-export const PublishPreviewSchema = z.object({});
-
-export const PromoteToProductionSchema = z.object({
-  deploymentId: z.string().describe("The deployment ID to promote (from a previous publish)"),
-  domains: z.array(z.string()).optional().describe("Specific domains to deploy to (optional, deploys to all if omitted)"),
+export const GetChangeContributorsSchema = z.object({
+  from_version: z.number().optional().describe("Starting version number"),
+  to_version: z.number().optional().describe("Ending version number"),
 });
+
+export const PublishSchema = z.object({});
+
+export const DeploySchema = z.object({
+  deployment_id: z.string().describe("Deployment ID from publish"),
+});
+
+export const GetDeploymentSchema = z.object({
+  deployment_id: z.string().describe("Deployment ID"),
+});
+
+export const ListDeploymentsSchema = z.object({
+  ...PaginationMixin,
+});
+
+// ─── Redirects ────────────────────────────────────────────────────
+
+export const ListRedirectsSchema = z.object({
+  ...PaginationMixin,
+});
+
+export const CreateRedirectSchema = z.object({
+  from: z.string().min(1).describe("Source path (e.g., /old-page)"),
+  to: z.string().min(1).describe("Destination URL (e.g., /new-page or https://example.com)"),
+  status_code: z
+    .union([z.literal(301), z.literal(302), z.literal(307), z.literal(308)])
+    .default(301)
+    .describe("HTTP redirect status code"),
+});
+
+export const AddRedirectsSchema = z.object({
+  redirects: z
+    .array(
+      z.object({
+        from: z.string().min(1).describe("Source path"),
+        to: z.string().min(1).describe("Destination URL"),
+        status_code: z
+          .union([z.literal(301), z.literal(302), z.literal(307), z.literal(308)])
+          .default(301)
+          .describe("HTTP redirect status code"),
+      }),
+    )
+    .min(1)
+    .describe("Redirects to add"),
+});
+
+export const RemoveRedirectsSchema = z.object({
+  redirect_ids: z.array(z.string()).min(1).describe("Redirect IDs to remove"),
+});
+
+export const SetRedirectOrderSchema = z.object({
+  redirect_ids: z.array(z.string()).min(1).describe("Ordered redirect IDs"),
+});
+
+// ─── Localization ─────────────────────────────────────────────────
+
+export const ListLocalesSchema = z.object({});
+
+export const GetDefaultLocaleSchema = z.object({});
+
+export const GetActiveLocaleSchema = z.object({});
+
+export const ListLocalizationGroupsSchema = z.object({
+  ...PaginationMixin,
+});
+
+export const SetLocalizationDataSchema = z.object({
+  group_id: z.string().describe("Localization group ID"),
+  data: z.record(z.string(), z.string()).describe("Localized strings keyed by locale ID"),
+});
+
+// ─── Branching ────────────────────────────────────────────────────
+
+export const ListBranchesSchema = z.object({});
+
+export const GetBranchSchema = z.object({
+  branch_id: z.string().describe("Branch ID"),
+});
+
+export const GetActiveBranchSchema = z.object({});
+
+export const CreateBranchSchema = z.object({
+  name: z.string().min(1).describe("Branch name"),
+});
+
+// ─── User ─────────────────────────────────────────────────────────
+
+export const GetCurrentUserSchema = z.object({});

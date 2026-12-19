@@ -1,23 +1,25 @@
 /**
- * @cmsmcp/framer — MCP server for Framer CMS platform
+ * @cmsmcp/framer — MCP server for Framer CMS
  *
- * Provides 20 tools for managing Framer projects:
- * - Project info & settings (3 tools)
- * - CMS collections, fields & items (7 tools)
- * - Pages (3 tools)
- * - Code files (4 tools)
- * - Publishing & deployment (3 tools)
+ * Provides tools for managing Framer via Server API:
+ * - Content: Collections, Fields, Items CRUD
+ * - Publishing: Preview, Deploy, Deployments, Changes
+ * - Redirects: URL redirect management
+ * - Localization: Locales, Groups, String data
+ * - Branching: Branch management
+ * - System: Project info, User, Publish status
  */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createLogger, requireEnv } from "@cmsmcp/shared";
 import { FramerClient } from "./api/client.js";
-import { registerProjectTools } from "./tools/project.js";
-import { registerCollectionTools } from "./tools/collections.js";
-import { registerPageTools } from "./tools/pages.js";
-import { registerCodeTools } from "./tools/code.js";
+import { registerContentTools } from "./tools/content.js";
 import { registerPublishingTools } from "./tools/publishing.js";
+import { registerRedirectTools } from "./tools/redirects.js";
+import { registerLocalizationTools } from "./tools/localization.js";
+import { registerBranchingTools } from "./tools/branching.js";
+import { registerSystemTools } from "./tools/system.js";
 
 const logger = createLogger("framer");
 
@@ -25,34 +27,41 @@ async function main(): Promise<void> {
   const projectUrl = requireEnv("FRAMER_PROJECT_URL");
   const apiKey = requireEnv("FRAMER_API_KEY");
 
-  const client = new FramerClient({ projectUrl, apiKey });
+  const client = new FramerClient({
+    projectUrl,
+    apiKey,
+  });
+
+  await client.connect();
 
   const server = new McpServer({
     name: "@cmsmcp/framer",
-    version: "0.1.0",
+    version: "1.0.0",
   });
 
-  // Register all 20 tools
-  registerProjectTools(server, client);
-  registerCollectionTools(server, client);
-  registerPageTools(server, client);
-  registerCodeTools(server, client);
+  // Core content tools
+  registerContentTools(server, client);
+  registerSystemTools(server, client);
+
+  // Publishing & Deployment
   registerPublishingTools(server, client);
 
-  // Handle graceful shutdown
-  const cleanup = async (): Promise<void> => {
-    logger.info("Shutting down...");
-    await client.disconnect();
-    process.exit(0);
-  };
+  // Redirects
+  registerRedirectTools(server, client);
 
-  process.on("SIGINT", cleanup);
-  process.on("SIGTERM", cleanup);
+  // Localization
+  registerLocalizationTools(server, client);
 
-  // Start stdio transport
+  // Branching
+  registerBranchingTools(server, client);
+
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  logger.info("Framer MCP server running on stdio");
+  logger.info("Framer MCP server running on stdio", {
+    version: "1.0.0",
+    projectUrl,
+    features: ["collections", "fields", "items", "publishing", "deploy", "redirects", "localization", "branching"],
+  });
 }
 
 main().catch((error) => {
